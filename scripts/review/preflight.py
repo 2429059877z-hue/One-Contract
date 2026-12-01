@@ -78,6 +78,10 @@ def replacement_range_warnings(plan):
             replacement = resolve_replacement_text(finding, edit_policy=policy)
             if not isinstance(target, str) or replacement is None or len(target) < 32:
                 continue
+            # 纯追加（replacement 以 target 为前缀、只在句末追加）是常见合法改法，
+            # 不属"过宽修订"，放行（B-02）。避免逼人缩 target 到 32 字以下钻阈值漏洞。
+            if isinstance(replacement, str) and len(replacement) > len(target) and replacement.startswith(target):
+                continue
             prefix = 0
             while prefix < min(len(target), len(replacement)) and target[prefix] == replacement[prefix]:
                 prefix += 1
@@ -92,7 +96,8 @@ def replacement_range_warnings(plan):
                 f'target_text 共 {len(target)} 字，其中 {unchanged} 字为未变化的公共前后缀，修订痕迹可能过宽',
                 index=index, finding=finding, code='EXCESSIVE_REPLACE_RANGE',
                 suggestion=('保留必要的唯一定位上下文，缩小 target_text 与 replacement_text 的共同前后缀；'
-                            '追加内容可使用短尾锚。须在执行时接受视图核对唯一性，不自动改写计划。'))
+                            '若只是句末追加，改用短尾锚（仅定位句末少量文字）即可避免过宽，不必硬缩 target。'
+                            '须在执行时接受视图核对唯一性，不自动改写计划。'))
             warning.update(target_length=len(target), common_prefix_length=prefix,
                            common_suffix_length=suffix, changed_source_length=len(target)-unchanged,
                            changed_replacement_length=len(replacement)-unchanged)
@@ -129,6 +134,55 @@ def _clone_reviewer(reviewer, destination):
     return deepcopy(reviewer, memo)
 
 
+def _same_paragraph_replace_warnings(reviewer, plan):
+    """B-01：同一段落多条 replace 在预检阶段提前提示合并/换锚点。
+
+    第一条 replace 后段落含修订痕迹，第二条须走嵌套修订衔接；衔接仅适用于特定区间
+    关系，不满足时报"目标段落含修订"。与其等执行失败，不如预检先提示。仅提示，不阻断。
+    """
+    from scripts.review.action_executor import (
+        infer_auto_action, normalize_action, resolve_delivery_action,
+    )
+    policy = plan.get('meta', {}).get('edit_policy', 'revise-first')
+    findings = get_findings(plan)
+    groups = {}
+    for index, finding in enumerate(findings):
+        if not isinstance(finding, dict):
+            continue
+        try:
+            requested = normalize_action(finding.get('action'), default='auto')
+            action = infer_auto_action(finding, edit_policy=policy) if requested == 'auto' else requested
+            action = resolve_delivery_action(finding, requested_action=requested, action=action, edit_policy=policy)
+            if action != 'replace':
+                continue
+            target = finding.get('target_text') or finding.get('search')
+            if not isinstance(target, str) or not target:
+                continue
+            matches = reviewer._locate_text_occurrences_in_paragraphs(target)
+            if not matches:
+                continue
+            occurrence = finding.get('occurrence') or (finding.get('selector') or {}).get('occurrence')
+            idx = (int(occurrence) - 1) if occurrence else 0
+            if idx < 0 or idx >= len(matches):
+                continue
+            paragraph = matches[idx]['paragraph']
+            groups.setdefault(id(paragraph), []).append((index, str(finding.get('id') or index)))
+        except Exception:
+            continue
+    warnings = []
+    for items in groups.values():
+        if len(items) > 1:
+            ids = '、'.join(item[1] for item in items)
+            warnings.append(diagnostic(
+                f'同一段落有 {len(items)} 条 replace（{ids}）：第一条改写后段落含修订痕迹，'
+                '第二条须走嵌套修订衔接，可能因区间关系不适用而失败',
+                index=items[1][0], finding=findings[items[1][0]],
+                code='SAME_PARAGRAPH_MULTI_REPLACE',
+                suggestion='同一段落的多处修改合并为一次 replace；或改用批注/换锚点。'
+                           '若确属输入稿历史修订，可先 accept-existing 固定基线。'))
+    return warnings
+
+
 def preflight_plan(plan, source_docx, *, existing_revisions='reject', author=None,
                    skip_indices=(), raise_on_error=True):
     diagnostics = {'errors': [], 'warnings': replacement_range_warnings(plan)}
@@ -140,6 +194,7 @@ def preflight_plan(plan, source_docx, *, existing_revisions='reject', author=Non
             resolve_unpacked_revisions(root, 'accept', prune_comments=False)
         resolve_orphan_comments(root, export_path=Path(temporary)/'orphans.json')
         reviewer = ContractReviewer(root, author=author or plan.get('meta', {}).get('reviewer') or '预检', initials='PF')
+        diagnostics['warnings'].extend(_same_paragraph_replace_warnings(reviewer, plan))
         failed_ids = []
         for index, finding in enumerate(get_findings(plan)):
             if index in skip_indices:

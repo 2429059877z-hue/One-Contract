@@ -76,7 +76,29 @@ LINKAGE_GROUPS = {
     "liability_insurance": "责任限制、违约金、赔偿与保险",
     "role_and_third_party": "角色边界与第三方专业服务（组织、协调、转介、外包）",
     "expiry_exit_handover": "到期、续期、退出、交接与数据迁移",
+    "dispute_resolution": "争议解决与管辖",
 }
+
+#: A-01（2026-11-24）：管辖第七组只对 schema_version 2.1 起的新计划强制；
+#: 2.0 历史计划仍按六组校验，新规则不追溯旧文件（马也拍板「新规则不管旧文件」）。
+DISPUTE_RESOLUTION_KEY = "dispute_resolution"
+DISPUTE_SCHEMA_VERSION = "2.1"
+LEGACY_LINKAGE_GROUPS = {
+    key: label for key, label in LINKAGE_GROUPS.items() if key != DISPUTE_RESOLUTION_KEY
+}
+
+
+def _version_tuple(value: Any) -> tuple[int, int]:
+    match = re.match(r"\s*(\d+)\.(\d+)", str(value or ""))
+    return (int(match.group(1)), int(match.group(2))) if match else (0, 0)
+
+
+def _schema_at_least(plan: dict[str, Any], version: str) -> bool:
+    return _version_tuple(plan.get("schema_version")) >= _version_tuple(version)
+
+
+def _skill_version_at_least(meta: dict[str, Any], minimum: tuple[int, int]) -> bool:
+    return _version_tuple(meta.get("review_version")) >= tuple(minimum)
 
 #: 审查人**不得使用**的当事人表态措辞（`redline-comment-policy` 十一）。
 #: 回复是审查人的核对结论，不是当事人的意思表示——"采纳/同意/接受/认可"一律越位。
@@ -363,6 +385,61 @@ def _attach_directed_blocks(plan: dict[str, Any]) -> None:
         }
 
 
+def _plan_advisory_warnings(plan, meta, summary):
+    """C 包预检提示（仅提示不阻断，历史 plan 不追溯）。"""
+    warnings = []
+    allowed_party_keys = {"甲方", "乙方", "party_a", "party_b", "party_a_name", "party_b_name"}
+    for container in (summary, meta):
+        parties = container.get("parties")
+        if isinstance(parties, dict) and parties:
+            nonstandard = [k for k in parties if k not in allowed_party_keys]
+            if nonstandard and not (set(parties) & allowed_party_keys):
+                warnings.append(diagnostic(
+                    "summary.parties 键名一律用 甲方/乙方（或 party_a/party_b），不要用买方/卖方等业务称谓，"
+                    "否则报告主体显示不规范",
+                    code="PARTIES_NONSTANDARD_KEYS", path="summary.parties",
+                    suggestion="改用 甲方/乙方 键名；业务称谓与甲乙方的对应须按交易明确，不能直接映射。"))
+                break
+    prov = meta.get("classification_provenance")
+    if isinstance(prov, dict):
+        router = prov.get("router_initial") or {}
+        status = router.get("classification_status")
+        proposed = prov.get("proposed_type_id")
+        router_type = router.get("primary_type_id")
+        confirmed = (prov.get("human_confirmation") or {}).get("confirmed")
+        if status in ("medium", "high") and router_type and proposed and router_type != proposed and confirmed is not True:
+            warnings.append(diagnostic(
+                "路由器已有中高置信结论且与 AI 归类不一致；人工确认（human_confirmation.confirmed=true）"
+                "前不得加载专项规则",
+                code="CLASSIFICATION_NEEDS_CONFIRMATION", path="meta.classification_provenance",
+                suggestion="按交易实质复核归类，经人工确认后记 human_confirmation.confirmed=true，并保留路由器初判供复盘。"))
+    # D-03：改写权利条款删除权利要件须逐项核对（填 rights_elements_review 可豁免）。
+    rights_keywords = ("永久", "免费", "非独占", "独占", "可转授权", "不可撤销", "不可转让", "排他", "无偿", "全球")
+    for index, finding in enumerate(get_findings(plan)):
+        if not isinstance(finding, dict):
+            continue
+        if _normalize_action(finding.get("action")) != "replace":
+            continue
+        target = str(finding.get("target_text") or finding.get("search") or "")
+        replacement = str(finding.get("replacement_text") or finding.get("recommended_text") or "")
+        if not target or not replacement:
+            continue
+        dropped = [k for k in rights_keywords if k in target and k not in replacement]
+        if "非独占" in dropped and "独占" in dropped:
+            dropped.remove("独占")
+        review = finding.get("rights_elements_review")
+        reviewed = isinstance(review, list) and any(
+            isinstance(e, dict) and str(e.get("element") or e.get("name") or "").strip()
+            and str(e.get("decision") or "").strip() for e in review)
+        if dropped and not reviewed:
+            warnings.append(diagnostic(
+                f"权利要件被删除：{'、'.join(dropped)}——改写权利条款须逐项核对保留/删除并写明理由",
+                index=index, finding=finding, code="RIGHTS_ELEMENTS_DROPPED",
+                suggestion="填 rights_elements_review 逐项列明原要件与保留/删除决定及理由；或在批注/意见书说明。"
+                           "参见 redline-comment-policy replace「权利要件核对」。"))
+    return warnings
+
+
 def validate_plan(plan: dict[str, Any], *, source_docx=None, existing_revisions="reject", author=None) -> dict[str, Any]:
     """Validate the executable subset of review-plan.schema.json without jsonschema."""
     from scripts.review.module_checklist import validate_module_checklist
@@ -461,12 +538,20 @@ def validate_plan(plan: dict[str, Any], *, source_docx=None, existing_revisions=
                     errors.append(f"{prefix}.directed_block.scope 必须为 this_finding")
                 if not str(block.get("reason") or "").strip():
                     errors.append(f"{prefix}.directed_block.reason 不得为空")
-    # 联动必检清单：**结构**在此校验；**缺整张清单**不阻断执行，
-    # 而是由报告侧的完整性检查报为未闭合事项——这样既保证新审查必须登记，
-    # 又不打破"历史 plan 仍可执行"的兼容承诺（见 test_rule_studio_integration 的 RES-026）。
+    # 联动必检清单：**结构**在此校验。门控（A-01，2026-11-24）：
+    # schema_version 2.1 起的新计划强制七组（含争议解决与管辖），缺整张清单阻断；
+    # 2.0 历史计划仍按六组、缺清单不阻断（报告侧记未闭合），不追溯旧文件
+    # （RES-026「历史 plan 仍可执行」兼容承诺保留）。
+    new_schema = _schema_at_least(plan, DISPUTE_SCHEMA_VERSION)
+    required_groups = LINKAGE_GROUPS if new_schema else LEGACY_LINKAGE_GROUPS
     checklist = plan.get("linkage_checklist")
+    if new_schema and not isinstance(checklist, dict):
+        errors.append(
+            "linkage_checklist 缺失：schema_version 2.1 起的计划必须登记七组联动必检清单"
+            "（含争议解决与管辖）；历史 2.0 计划不在此限"
+        )
     if isinstance(checklist, dict):
-        for key, label in LINKAGE_GROUPS.items():
+        for key, label in required_groups.items():
             entry = checklist.get(key)
             if not isinstance(entry, dict):
                 errors.append(
@@ -482,6 +567,26 @@ def validate_plan(plan: dict[str, Any], *, source_docx=None, existing_revisions=
                 )
             if status == "not_applicable" and not str(entry.get("reason") or "").strip():
                 errors.append(f"linkage_checklist.{key} 标为 not_applicable 时必须写明 reason")
+            # 管辖组破例：checked 也不得空勾，且理由须含诉讼位置判断（原告/被告）。
+            # 强制落点比强制阅读有效——它检查的是结论，不是过程（A-01 根因 4）。
+            if new_schema and key == DISPUTE_RESOLUTION_KEY and status == "checked":
+                reason = str(entry.get("reason") or "").strip()
+                if not reason:
+                    errors.append(
+                        f"linkage_checklist.{key} 标为 checked 时必须写明 reason"
+                        "（争议解决与管辖组不得空勾）"
+                    )
+                elif "原告" not in reason and "被告" not in reason:
+                    errors.append(
+                        f"linkage_checklist.{key}.reason 必须写明我方大概率是原告还是被告"
+                        "（管辖方向判断的前提；见 common-clause-doctrine 一）"
+                    )
+    # 防滥用：新技能（3.4 起）生成的计划不得借旧 schema_version 绕过第七组。
+    if not new_schema and _skill_version_at_least(meta, (3, 4)):
+        errors.append(
+            "schema_version 过旧：本技能（3.4 起）生成的计划必须使用 schema_version 2.1 "
+            "并登记争议解决与管辖组，不得沿用 2.0 绕过强制项"
+        )
 
     responses = plan.get("responses")
     if 'responses' in plan:
@@ -538,6 +643,7 @@ def validate_plan(plan: dict[str, Any], *, source_docx=None, existing_revisions=
         source_view = inspect_view(source_docx, 'accept' if existing_revisions == 'accept-existing' else 'reject')
     errors.extend(_client_application_comment_errors(plan, findings, source_view))
     diagnostics = {'errors': [], 'warnings': []}
+    diagnostics['warnings'].extend(_plan_advisory_warnings(plan, meta, summary))
     invalid_indices = set()
     for cause in errors:
         match = re.search(r'findings\[(\d+)\]', cause)

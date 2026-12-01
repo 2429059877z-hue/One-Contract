@@ -1190,6 +1190,227 @@
       "access_scope": "public",
       "content_verification": "经元典检索核验为现行有效，全文已调取。",
       "note": "公法源，可对外引用。"
+    },
+    {
+      "source_id": "src-saas-15-issues-2026",
+      "source_kind": "practice_article_local_fulltext",
+      "title": "SaaS 协议中的 15 个法律博弈点",
+      "author": "Li／Global Tech Law（ainlaw）",
+      "jurisdiction": "CN",
+      "published_at": "2026-01-27",
+      "verified_at": "2026-11-24",
+      "approval_status": "active",
+      "access_scope": "local_fulltext_private",
+      "knowledge_tags": [
+        "negotiation",
+        "risk_control"
+      ],
+      "used_for": [
+        "D-01 五模块供应商/客户偏好矩阵"
+      ],
+      "content_verification": "15 议题供应商与客户偏好对照，提炼为 variants 方向；观点不直接采信。 PDF 文本已提取存本地敏感区；法条经元典核验，文章观点提炼为候选规则，待律师批准。",
+      "local_register": "~/Desktop/新一轮审查改进素材库/（提取件 .local_data/审查改进素材库-20261124/text/）",
+      "approved_by": "马也（产品负责人）2026-11-24 批准素材库提炼规则",
+      "approved_at": "2026-11-24"
+    },
+    {
+      "source_id": "src-saas-data-liability-2026",
+      "source_kind": "practice_article_local_fulltext",
+      "title": "SaaS 合规致命误区：\"数据安全由客户负责？\"律师拆解法律边界与追责风险",
+      "author": "数据合规法律法规汇编",
+      "jurisdiction": "CN",
+      "published_at": "2026",
+      "verified_at": "2026-11-24",
+      "approval_status": "active",
+      "access_scope": "local_fulltext_private",
+      "knowledge_tags": [
+        "legal_boundary",
+        "risk_control"
+      ],
+      "used_for": [
+        "D-01 mod-data-processing 责任共担"
+      ],
+      "content_verification": "云安全共担分层、绝对免责无效、个保法20/21；引文有个保法21条多出内容之疑，已以元典核验文本为准。 PDF 文本已提取存本地敏感区；法条经元典核验，文章观点提炼为候选规则，待律师批准。",
+      "local_register": "~/Desktop/新一轮审查改进素材库/（提取件 .local_data/审查改进素材库-20261124/text/）",
+      "approved_by": "马也（产品负责人）2026-11-24 批准素材库提炼规则",
+      "approved_at": "2026-11-24"
+    },
+    {
+      "source_id": "src-saas-risk-panorama-2026",
+      "source_kind": "practice_article_local_fulltext",
+      "title": "SaaS 服务的法律风险全景图——数据、IP、合同、第三方，一文理清",
+      "author": "AI 法唠（浙江）",
+      "jurisdiction": "CN",
+      "published_at": "2026-07-30",
+      "verified_at": "2026-11-24",
+      "approval_status": "active",
+      "access_scope": "local_fulltext_private",
+      "knowledge_tags": [
+        "risk_control",
+        "legal_boundary",
+        "judicial_tendency_candidate"
+      ],
+      "used_for": [
+        "D-01 全模块/数据权属/开源/第三方"
+      ],
+      "content_verification": "SaaS 双重定性、三层风险、数据二分法、概括+列举授权、协同防控表；含案例引用待核。 PDF 文本已提取存本地敏感区；法条经元典核验，文章观点提炼为候选规则，待律师批准。",
+      "local_register": "~/Desktop/新一轮审查改进素材库/（提取件 .local_data/审查改进素材库-20261124/text/）",
+      "approved_by": "马也（产品负责人）2026-11-24 批准素材库提炼规则",
+      "approved_at": "2026-11-24"
+    },
+    {
+      "source_id": "src-ai-procurement-pitfalls-2026",
+      "source_kind": "practice_article_local_fulltext",
+      "title": "一份 AI 采购合同里能藏多少坑？——AI 供应商合同审查要点笔记",
+      "author": "何佩璇／上海何以合规",
+      "jurisdiction": "CN",
+      "published_at": "2026-10-07",
+      "verified_at": "2026-11-24",
+      "approval_status": "active",
+      "access_scope": "local_fulltext_private",
+      "knowledge_tags": [
+        "risk_control",
+        "negotiation"
+      ],
+      "used_for": [
+        "D-02 训练数据/责任上限/退出/人工复核"
+      ],
+      "content_verification": "五必看条款＋谈判攻防＋人工复核陷阱；甲方视角底稿自批。 PDF 文本已提取存本地敏感区；法条经元典核验，文章观点提炼为候选规则，待律师批准。",
+      "local_register": "~/Desktop/新一轮审查改进素材库/（提取件 .local_data/审查改进素材库-20261124/text/）",
+      "approved_by": "马也（产品负责人）2026-11-25 批准 D-02 启用（风险接受：暂无批准合同族）",
+      "approved_at": "2026-11-25"
+    },
+    {
+      "source_id": "src-ai-service-contract-review-2026",
+      "source_kind": "practice_article_local_fulltext",
+      "title": "模型治理系列丨企业采购 AI 服务，合同到底该怎么审？——数据输入、模型训练、输出责任与供应商边界",
+      "author": "郝凌云、余斐蓉／江西凌科安时",
+      "jurisdiction": "CN",
+      "published_at": "2026-08-27",
+      "verified_at": "2026-11-24",
+      "approval_status": "active",
+      "access_scope": "local_fulltext_private",
+      "knowledge_tags": [
+        "risk_control",
+        "legal_boundary"
+      ],
+      "used_for": [
+        "D-02 六模块主蓝图"
+      ],
+      "content_verification": "七问/责任链/供应商角色拆分；引生成式AI办法、标识办法、网络数据安全管理条例。 PDF 文本已提取存本地敏感区；法条经元典核验，文章观点提炼为候选规则，待律师批准。",
+      "local_register": "~/Desktop/新一轮审查改进素材库/（提取件 .local_data/审查改进素材库-20261124/text/）",
+      "approved_by": "马也（产品负责人）2026-11-25 批准 D-02 启用（风险接受：暂无批准合同族）",
+      "approved_at": "2026-11-25"
+    },
+    {
+      "source_id": "src-opensource-model-access-1-2025",
+      "source_kind": "practice_article_local_fulltext",
+      "title": "企业接入第三方开源模型：法律合规\"全攻略\"（上）",
+      "author": "傅广锐、谭明慧／金杜研究",
+      "jurisdiction": "CN",
+      "published_at": "2025-05-14",
+      "verified_at": "2026-11-24",
+      "approval_status": "active",
+      "access_scope": "local_fulltext_private",
+      "knowledge_tags": [
+        "risk_control",
+        "legal_boundary"
+      ],
+      "used_for": [
+        "新垂类：开源模型接入"
+      ],
+      "content_verification": "接入方式（API/本地/云托管/边缘）与开源范围多维度、间接侵权。 PDF 文本已提取存本地敏感区；法条经元典核验，文章观点提炼为候选规则，待律师批准。",
+      "local_register": "~/Desktop/新一轮审查改进素材库/（提取件 .local_data/审查改进素材库-20261124/text/）",
+      "approved_by": "马也（产品负责人）2026-11-30 批准",
+      "approved_at": "2026-11-30"
+    },
+    {
+      "source_id": "src-opensource-model-commercial-2-2025",
+      "source_kind": "practice_article_local_fulltext",
+      "title": "企业接入第三方开源模型：法律合规\"全攻略\"（下）——调试模型对外商用",
+      "author": "傅广锐、谭明慧／金杜研究",
+      "jurisdiction": "CN",
+      "published_at": "2025-05",
+      "verified_at": "2026-11-24",
+      "approval_status": "active",
+      "access_scope": "local_fulltext_private",
+      "knowledge_tags": [
+        "legal_boundary",
+        "risk_control"
+      ],
+      "used_for": [
+        "D-02 训练数据合法性/备案/责任传导"
+      ],
+      "content_verification": "微调对外商用身份升级、训练数据合法性/透明度、算法备案、上下游责任传导、开源传染性。 PDF 文本已提取存本地敏感区；法条经元典核验，文章观点提炼为候选规则，待律师批准。",
+      "local_register": "~/Desktop/新一轮审查改进素材库/（提取件 .local_data/审查改进素材库-20261124/text/）",
+      "approved_by": "马也（产品负责人）2026-11-30 批准",
+      "approved_at": "2026-11-30"
+    },
+    {
+      "source_id": "src-ai-compute-shared-responsibility-2026",
+      "source_kind": "practice_article_local_fulltext",
+      "title": "汉坤 • 观点 | AI 算力平台责任共担模型：边界、场景与合同安排",
+      "author": "陈文昊、原舒仪、李诗／汉坤律师事务所",
+      "jurisdiction": "CN",
+      "published_at": "2026-09-14",
+      "verified_at": "2026-11-24",
+      "approval_status": "active",
+      "access_scope": "local_fulltext_private",
+      "knowledge_tags": [
+        "risk_control",
+        "legal_boundary"
+      ],
+      "used_for": [
+        "新垂类：AI 算力平台；D-02 供应商边界"
+      ],
+      "content_verification": "按功能拆责任、checkpoint/恢复、应急授权分级、退出迁出；引最高法涉AI意见、网络安全事件报告办法。 PDF 文本已提取存本地敏感区；法条经元典核验，文章观点提炼为候选规则，待律师批准。",
+      "local_register": "~/Desktop/新一轮审查改进素材库/（提取件 .local_data/审查改进素材库-20261124/text/）",
+      "approved_by": "马也（产品负责人）2026-11-30 批准",
+      "approved_at": "2026-11-30"
+    },
+    {
+      "source_id": "src-ai-hospital-redlines-2026",
+      "source_kind": "practice_article_local_fulltext",
+      "title": "AI 进医院，红线在哪？\"人工智能+医疗卫生\"实施意见给医疗机构划出的合规边界",
+      "author": "李律（深圳）",
+      "jurisdiction": "CN",
+      "published_at": "2026",
+      "verified_at": "2026-11-24",
+      "approval_status": "active",
+      "access_scope": "local_fulltext_private",
+      "knowledge_tags": [
+        "legal_boundary",
+        "risk_control"
+      ],
+      "used_for": [
+        "新垂类：医疗 AI"
+      ],
+      "content_verification": "五红线/硬杠杠/落地清单；引国卫办规划发〔2025〕30号、互联网诊疗监管细则（试行）。 PDF 文本已提取存本地敏感区；法条经元典核验，文章观点提炼为候选规则，待律师批准。",
+      "local_register": "~/Desktop/新一轮审查改进素材库/（提取件 .local_data/审查改进素材库-20261124/text/）",
+      "approved_by": "马也（产品负责人）2026-11-30 批准",
+      "approved_at": "2026-11-30"
+    },
+    {
+      "source_id": "src-ant-medical-llm-2026",
+      "source_kind": "practice_article_local_fulltext",
+      "title": "从蚂蚁开源医疗大模型看医疗 AI 的合规边界",
+      "author": "医疗 AI 伦理审查（公众号）",
+      "jurisdiction": "CN",
+      "published_at": "2026",
+      "verified_at": "2026-11-24",
+      "approval_status": "active",
+      "access_scope": "local_fulltext_private",
+      "knowledge_tags": [
+        "legal_boundary",
+        "risk_control"
+      ],
+      "used_for": [
+        "新垂类：医疗 AI"
+      ],
+      "content_verification": "三条线（非医疗器械/医疗器械注册/公众服务备案）、MIT 协议、84 场景指引。 PDF 文本已提取存本地敏感区；法条经元典核验，文章观点提炼为候选规则，待律师批准。",
+      "local_register": "~/Desktop/新一轮审查改进素材库/（提取件 .local_data/审查改进素材库-20261124/text/）",
+      "approved_by": "马也（产品负责人）2026-11-30 批准",
+      "approved_at": "2026-11-30"
     }
   ],
   "required_fields": [

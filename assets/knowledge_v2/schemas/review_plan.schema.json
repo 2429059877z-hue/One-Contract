@@ -9,7 +9,8 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "2.0"
+      "enum": ["2.0", "2.1"],
+      "description": "2.0=历史计划（六组联动，不追溯）；2.1 起强制七组（含争议解决与管辖）。本技能 3.4 起生成的计划必须用 2.1。"
     },
     "meta": {
       "type": "object",
@@ -527,7 +528,7 @@
     },
     "linkage_checklist": {
       "type": "object",
-      "description": "条款联动必检清单（可选字段，但新审查必须登记）：五组逐组给出 checked，或 not_applicable + reason。缺整张清单不阻断执行，但会在审查意见书中报为未闭合事项。",
+      "description": "条款联动必检清单：schema_version 2.1 起七组（含争议解决与管辖）逐组 checked 或 not_applicable+reason，缺整张清单阻断；2.0 历史计划六组、缺清单不阻断（报告记未闭合），不追溯。",
       "properties": {
         "payment_delivery_acceptance": {
           "$ref": "#/$defs/linkageEntry"
@@ -545,6 +546,9 @@
           "$ref": "#/$defs/linkageEntry"
         },
         "expiry_exit_handover": {
+          "$ref": "#/$defs/linkageEntry"
+        },
+        "dispute_resolution": {
           "$ref": "#/$defs/linkageEntry"
         }
       },
@@ -618,6 +622,44 @@
     }
   },
   "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "properties": { "schema_version": { "const": "2.1" } },
+        "required": ["schema_version"]
+      },
+      "then": {
+        "required": ["linkage_checklist"],
+        "properties": {
+          "linkage_checklist": {
+            "required": [
+              "payment_delivery_acceptance",
+              "change_termination_breach",
+              "confidentiality_data_ip",
+              "liability_insurance",
+              "role_and_third_party",
+              "expiry_exit_handover",
+              "dispute_resolution"
+            ],
+            "properties": {
+              "dispute_resolution": {
+                "if": {
+                  "properties": { "status": { "const": "checked" } },
+                  "required": ["status"]
+                },
+                "then": {
+                  "required": ["reason"],
+                  "properties": {
+                    "reason": { "type": "string", "pattern": "原告|被告" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "linkageEntry": {
       "type": "object",

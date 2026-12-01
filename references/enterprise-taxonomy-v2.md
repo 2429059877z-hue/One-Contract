@@ -21,7 +21,7 @@
 
 ## V2 类型目录
 
-类型及永久 ID 以 `assets/knowledge_v2/taxonomy_v2.json` 为唯一机器来源。2026-10-19 开发目录有 216 个类型，其中 92 个已启用；具体覆盖以选择器返回结果为准。`pilot_types` 只保留为历史首批20类基线；运行时使用 `routable_types`，不再以“试点”命名决定资产是否可用。非 `active` 类型须另经批准、回归和激活后才可用于正式专项审查。
+类型及永久 ID 以 `assets/knowledge_v2/taxonomy_v2.json` 为唯一机器来源。开发目录有 217 个类型（2026-11-25 增 AI 服务候选类型），其中 92 个已启用；具体覆盖以选择器返回结果为准。`pilot_types` 只保留为历史首批20类基线；运行时使用 `routable_types`，不再以“试点”命名决定资产是否可用。非 `active` 类型须另经批准、回归和激活后才可用于正式专项审查。
 
 商业保密协议（`type-commercial-confidentiality`，EC-05）与专业服务委托协议
 （`type-professional-service-mandate`，EC-04）已列为候选。标题匹配仅提示类型缺口和所属领域，

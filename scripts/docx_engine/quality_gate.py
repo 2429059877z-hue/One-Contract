@@ -241,7 +241,18 @@ def inspect_docx(docx_path: Path) -> dict[str, Any]:
             anchored = set().union(*(set(counter) - {""} for counter in anchor_counts.values()))
             for comment_id in sorted(known):
                 counts = {kind: counter[comment_id] for kind, counter in anchor_counts.items()}
-                if not all(counts.values()) or len(set(counts.values())) != 1:
+                range_start = counts["commentRangeStart"]
+                range_end = counts["commentRangeEnd"]
+                reference = counts["commentReference"]
+                # 两种合法形态：①三件套齐全且次数一致；②点锚点（WPS 常见）——
+                # 只有 commentReference，无 range。后者 Word 可正常显示与回复。
+                point_anchor = range_start == 0 and range_end == 0 and reference >= 1
+                closed_range = (
+                    range_start >= 1
+                    and range_start == range_end
+                    and reference == range_start
+                )
+                if not (point_anchor or closed_range):
                     errors.append(f"批注 {comment_id} 锚点不闭合: {counts}")
             dangling = sorted(anchored - known)
             if dangling:

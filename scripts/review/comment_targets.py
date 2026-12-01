@@ -124,15 +124,34 @@ def _collect_anchor_text(document_path: Path) -> dict[int, str]:
                    ("w:commentRangeStart", "w:commentRangeEnd", "w:commentReference"))}
 
 
+def _collect_reference_ids(document_path: Path) -> set[int]:
+    """收集点锚批注 id（仅有 commentReference、无 commentRangeStart/End）。
+
+    WPS 等生成的文档常用「点锚点」形态：批注只用一个 commentReference 标记
+    位置，不写 range。Word 可正常显示与回复；不能当作「无锚点」处理。
+    """
+    if not document_path.exists():
+        return set()
+    dom = minidom.parse(str(document_path))
+    ids: set[int] = set()
+    for elem in dom.getElementsByTagName("w:commentReference"):
+        raw = elem.getAttribute("w:id")
+        if raw != "":
+            ids.add(int(raw))
+    return ids
+
+
 def load_source_comments(unpacked_dir: str | Path) -> list[SourceComment]:
     """读取拆包目录里的全部源批注（含悬空批注），按 id 升序返回。"""
     root = Path(unpacked_dir)
     definitions = _load_comment_definitions(root / "word" / "comments.xml")
     from scripts.docx_engine.revision_views import STORY_PATTERN
     anchors = {}
+    reference_ids: set[int] = set()
     for path in (root / "word").glob("*.xml"):
         if STORY_PATTERN.match(path.relative_to(root).as_posix()):
             anchors.update(_collect_anchor_text(path))
+            reference_ids |= _collect_reference_ids(path)
     comments: list[SourceComment] = []
     for cid in sorted(definitions):
         info = definitions[cid]
@@ -144,7 +163,7 @@ def load_source_comments(unpacked_dir: str | Path) -> list[SourceComment]:
                 date=info["date"],
                 text=info["text"],
                 anchor_text=anchor_text or "",
-                anchored=anchor_text is not None,
+                anchored=anchor_text is not None or cid in reference_ids,
             )
         )
     return comments

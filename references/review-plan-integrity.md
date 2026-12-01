@@ -87,6 +87,15 @@ ID、原文锚点、替代正文和证据不做递归清洗。正文确实需要
 
 失败将交付级别改为 blocked，执行命令非零退出。报告在最终检查后同步失败提示；
 如报告因此更新，重查实际最终版本，每一版渲染证据分别保存，记录最终报告哈希。
+**出稿后任何修改都必须重跑交付检查（C-04）**：质量门早于报告 post-process；出稿后若再改报告或修订稿
+（包括手工改 run 文本），原 `delivery-checks.json` 的 `report_sha256`/`reviewed_sha256` 即过期。
+须重跑入口并以其结果为准：
+
+```bash
+python -m scripts.review.delivery_checks --source 原件.docx --reviewed 审阅件.docx --plan review-plan.json --report 审查报告.docx
+```
+
+重跑后更新 `delivery-checks.json` 与最终报告哈希；不得沿用修改前的旧哈希声称已核验。
 不能收敛到一致状态时撤回本轮报告草稿。结构检查不替代 Word/LibreOffice 逐页视觉检查。
 法条清单仍是待复核清单；当前版本不会凭离线材料声称已完成现行法检索。
 

@@ -2129,6 +2129,50 @@
       "approval_status": "candidate",
       "activation_status": "inactive",
       "build_scope": "review_extension_20261019"
+    },
+    {
+      "approval_status": "active",
+      "build_scope": "candidate_20261125",
+      "domain_code": "EC-05",
+      "domain_name": "技术、数据与知识产权",
+      "type_code": "EC-05-022",
+      "type_id": "type-ai-service",
+      "type_name": "AI服务",
+      "activation_status": "active",
+      "activated_at": "2026-11-25"
+    },
+    {
+      "approval_status": "active",
+      "build_scope": "vertical_20261130",
+      "domain_code": "EC-05",
+      "domain_name": "技术、数据与知识产权",
+      "type_code": "EC-05-023",
+      "type_id": "type-medical-ai",
+      "type_name": "医疗AI",
+      "activation_status": "active",
+      "activated_at": "2026-11-30"
+    },
+    {
+      "approval_status": "active",
+      "build_scope": "vertical_20261130",
+      "domain_code": "EC-05",
+      "domain_name": "技术、数据与知识产权",
+      "type_code": "EC-05-024",
+      "type_id": "type-opensource-model",
+      "type_name": "开源模型接入",
+      "activation_status": "active",
+      "activated_at": "2026-11-30"
+    },
+    {
+      "approval_status": "active",
+      "build_scope": "vertical_20261130",
+      "domain_code": "EC-05",
+      "domain_name": "技术、数据与知识产权",
+      "type_code": "EC-05-025",
+      "type_id": "type-ai-compute",
+      "type_name": "AI算力平台",
+      "activation_status": "active",
+      "activated_at": "2026-11-30"
     }
   ],
   "domain_fallbacks": [
@@ -5212,6 +5256,99 @@
         "猎头|人才寻访|居间",
         "专利.{0,6}(?:转让|许可)",
         "员工|劳动|劳务派遣"
+      ]
+    },
+    {
+      "type_id": "type-ai-service",
+      "code": "EC-05-022",
+      "domain_code": "EC-05",
+      "name": "AI服务",
+      "broad_types": [
+        "technology_software_ip",
+        "confidentiality_data"
+      ],
+      "required_doctrines": [
+        "doctrine-ai-service-chain"
+      ],
+      "required_modules": [
+        "mod-ai-training-data",
+        "mod-ai-output-content",
+        "mod-ai-liability-cap",
+        "mod-ai-compliance-qualification",
+        "mod-ai-personal-info",
+        "mod-ai-exit-model-version"
+      ],
+      "runtime_status": "active",
+      "title_patterns": [
+        "AI服务",
+        "人工智能.{0,6}服务",
+        "大模型.{0,6}服务",
+        "智能体.{0,6}服务",
+        "生成式.{0,6}服务",
+        "模型.{0,4}(?:API|接口)"
+      ]
+    },
+    {
+      "type_id": "type-medical-ai",
+      "code": "EC-05-023",
+      "domain_code": "EC-05",
+      "name": "医疗AI",
+      "broad_types": [
+        "technology_software_ip"
+      ],
+      "required_doctrines": [
+        "doctrine-medical-ai"
+      ],
+      "required_modules": [
+        "mod-medical-ai-not-device",
+        "mod-medical-ai-registration",
+        "mod-medical-ai-filing-redlines"
+      ],
+      "runtime_status": "active",
+      "title_patterns": [
+        "医疗AI"
+      ]
+    },
+    {
+      "type_id": "type-opensource-model",
+      "code": "EC-05-024",
+      "domain_code": "EC-05",
+      "name": "开源模型接入",
+      "broad_types": [
+        "technology_software_ip"
+      ],
+      "required_doctrines": [
+        "doctrine-opensource-model"
+      ],
+      "required_modules": [
+        "mod-oss-license-scope",
+        "mod-oss-training-data",
+        "mod-oss-commercial-filing"
+      ],
+      "runtime_status": "active",
+      "title_patterns": [
+        "开源模型接入"
+      ]
+    },
+    {
+      "type_id": "type-ai-compute",
+      "code": "EC-05-025",
+      "domain_code": "EC-05",
+      "name": "AI算力平台",
+      "broad_types": [
+        "technology_software_ip"
+      ],
+      "required_doctrines": [
+        "doctrine-ai-compute"
+      ],
+      "required_modules": [
+        "mod-compute-responsibility-split",
+        "mod-compute-ops-authorization",
+        "mod-compute-exit-assets"
+      ],
+      "runtime_status": "active",
+      "title_patterns": [
+        "AI算力平台"
       ]
     }
   ],

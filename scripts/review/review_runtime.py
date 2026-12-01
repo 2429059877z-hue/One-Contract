@@ -106,11 +106,11 @@ REVIEW_INTENSITY_ALIASES = {
     "一般": "常规",
     "normal": "常规",
     "moderate": "常规",
-    "强势": "强势",
-    "严格": "强势",
-    "assertive": "强势",
-    "aggressive": "强势",
-    "strict": "强势",
+    "强势": "常规",  # legacy 三档→两档（2026-11-25）：强势并入常规
+    "严格": "常规",
+    "assertive": "常规",
+    "aggressive": "常规",
+    "strict": "常规",
 }
 
 
@@ -314,7 +314,8 @@ def normalize_party_role(value: Any) -> str:
         return ""
     resolved = PARTY_ROLE_ALIASES.get(raw.lower()) or PARTY_ROLE_ALIASES.get(raw)
     if not resolved:
-        raise ValueError(f"party_role 审查立场无法识别：{raw}；请使用明确角色枚举，描述放入交易概况。")
+        available = "、".join(sorted(set(PARTY_ROLE_ALIASES.values())))
+        raise ValueError(f"party_role 审查立场无法识别：{raw}；请使用明确角色枚举（可用：{available}），描述放入交易概况。")
     return resolved
 
 
@@ -479,7 +480,7 @@ def resolve_review_context(
             )
         if not resolved_review_intensity:
             resolved_review_intensity = _prompt_choice(
-                "请选择审查口径（克制/常规/强势）：",
+                "请选择审查口径（克制/常规）：",
                 normalizer=normalize_review_intensity,
                 default=DEFAULT_REVIEW_INTENSITY,
             )

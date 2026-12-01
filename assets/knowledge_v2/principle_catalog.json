@@ -8257,6 +8257,232 @@
       "type_code": "EC-04-046",
       "type_id": "type-professional-service-mandate",
       "version": "0.1.0"
+    },
+    {
+      "doctrine_id": "doctrine-ai-service-chain",
+      "type_id": "type-ai-service",
+      "type_code": "EC-05-022",
+      "name": "AI服务审查原则卡框架",
+      "activation_status": "inactive",
+      "approval_status": "candidate",
+      "content_status": "candidate_framework_only",
+      "version": "0.1.0",
+      "linked_module_ids": [
+        "mod-ai-training-data",
+        "mod-ai-output-content",
+        "mod-ai-liability-cap",
+        "mod-ai-compliance-qualification",
+        "mod-ai-personal-info",
+        "mod-ai-exit-model-version"
+      ],
+      "review_objectives": [
+        "核对输入数据用途与训练限制",
+        "核对输出标识与内容责任",
+        "核对责任上限与赔偿",
+        "核对合规资质与备案",
+        "核对个人信息委托与出境",
+        "核对退出与模型版本"
+      ],
+      "judgment_coordinates": [
+        "交易目的",
+        "我方角色",
+        "数据流向",
+        "模型控制力",
+        "输出使用",
+        "责任链条"
+      ],
+      "hard_boundaries": [
+        "金额不填数字",
+        "不虚构事实",
+        "个保法委托/出境强制",
+        "生成式AI备案/标识强制"
+      ],
+      "default_tendencies": [
+        "待专业资料确认"
+      ],
+      "action_guidance": [
+        "先画数据/模型/输出/责任链条",
+        "再选模块变体",
+        "未知事实占位或批注"
+      ],
+      "override_factors": [
+        "接入方式(API/本地/云托管)",
+        "我方角色与议价能力",
+        "监管特殊要求"
+      ],
+      "required_source_slots": [
+        "official_law",
+        "verified_practice_article"
+      ],
+      "source_status": "professional_sources_missing",
+      "sample_support_status": "three_approved_skeleton_families_20261130",
+      "gold_family_count_local_summary": 3,
+      "representative_family_count_local_summary": 0,
+      "reviewer": null,
+      "reviewed_at": null,
+      "legal_checked_at": null
+    },
+    {
+      "doctrine_id": "doctrine-medical-ai",
+      "type_id": "type-medical-ai",
+      "type_code": "EC-05-023",
+      "name": "医疗AI审查原则卡框架",
+      "activation_status": "inactive",
+      "approval_status": "candidate",
+      "content_status": "candidate_framework_only",
+      "version": "0.1.0",
+      "linked_module_ids": [
+        "mod-medical-ai-not-device",
+        "mod-medical-ai-registration",
+        "mod-medical-ai-filing-redlines"
+      ],
+      "review_objectives": [
+        "模型卡声明非医疗器械、不得作为诊断/处方/治疗独立依据；AI辅助不替代医师临床决策。",
+        "辅助诊断/治疗若属医疗器械须注册审批（临床证据/注册证）；开源模型未走注册不得用于诊断。",
+        "面向公众健康问答须生成式AI备案；严禁AI自动开方/审方；医师实名+药师审核+全程留痕+伦理审查。"
+      ],
+      "judgment_coordinates": [
+        "交易目的",
+        "我方角色",
+        "控制能力",
+        "责任链条"
+      ],
+      "hard_boundaries": [
+        "不虚构事实",
+        "金额不填数字",
+        "强制监管义务"
+      ],
+      "default_tendencies": [
+        "待专业资料确认"
+      ],
+      "action_guidance": [
+        "先核事实与机制",
+        "再选模块变体"
+      ],
+      "override_factors": [
+        "接入/部署方式",
+        "我方角色",
+        "监管特殊要求"
+      ],
+      "required_source_slots": [
+        "official_law",
+        "verified_practice_article"
+      ],
+      "source_status": "professional_sources_missing",
+      "sample_support_status": "placeholder_only_insufficient_representatives",
+      "gold_family_count_local_summary": 0,
+      "representative_family_count_local_summary": 0,
+      "reviewer": null,
+      "reviewed_at": null,
+      "legal_checked_at": null
+    },
+    {
+      "doctrine_id": "doctrine-opensource-model",
+      "type_id": "type-opensource-model",
+      "type_code": "EC-05-024",
+      "name": "开源模型接入审查原则卡框架",
+      "activation_status": "inactive",
+      "approval_status": "candidate",
+      "content_status": "candidate_framework_only",
+      "version": "0.1.0",
+      "linked_module_ids": [
+        "mod-oss-license-scope",
+        "mod-oss-training-data",
+        "mod-oss-commercial-filing"
+      ],
+      "review_objectives": [
+        "开源范围多维度（推理代码/训练代码/权重/训练数据）；许可证传染性（GPL）与商用限制须核对。",
+        "训练数据来源合法（著作权授权/个保同意/重要数据慎用）＋透明度可追溯。",
+        "微调对外商用→升级为生成式AI服务提供者，须备案；上下游协议衔接与责任传导。"
+      ],
+      "judgment_coordinates": [
+        "交易目的",
+        "我方角色",
+        "控制能力",
+        "责任链条"
+      ],
+      "hard_boundaries": [
+        "不虚构事实",
+        "金额不填数字",
+        "强制监管义务"
+      ],
+      "default_tendencies": [
+        "待专业资料确认"
+      ],
+      "action_guidance": [
+        "先核事实与机制",
+        "再选模块变体"
+      ],
+      "override_factors": [
+        "接入/部署方式",
+        "我方角色",
+        "监管特殊要求"
+      ],
+      "required_source_slots": [
+        "official_law",
+        "verified_practice_article"
+      ],
+      "source_status": "professional_sources_missing",
+      "sample_support_status": "placeholder_only_insufficient_representatives",
+      "gold_family_count_local_summary": 0,
+      "representative_family_count_local_summary": 0,
+      "reviewer": null,
+      "reviewed_at": null,
+      "legal_checked_at": null
+    },
+    {
+      "doctrine_id": "doctrine-ai-compute",
+      "type_id": "type-ai-compute",
+      "type_code": "EC-05-025",
+      "name": "AI算力平台审查原则卡框架",
+      "activation_status": "inactive",
+      "approval_status": "candidate",
+      "content_status": "candidate_framework_only",
+      "version": "0.1.0",
+      "linked_module_ids": [
+        "mod-compute-responsibility-split",
+        "mod-compute-ops-authorization",
+        "mod-compute-exit-assets"
+      ],
+      "review_objectives": [
+        "按具体功能拆责任（环境/调度/checkpoint保存/存储/恢复），不笼统\"平台负责基础设施\"。",
+        "应急操作分级（高影响须客户授权）；事件先报基本信息再补报；运维留存与不训练边界。",
+        "退出迁出模型权重/checkpoint/向量/索引/备份；删除覆盖衍生数据；能导出≠不受限使用。"
+      ],
+      "judgment_coordinates": [
+        "交易目的",
+        "我方角色",
+        "控制能力",
+        "责任链条"
+      ],
+      "hard_boundaries": [
+        "不虚构事实",
+        "金额不填数字",
+        "强制监管义务"
+      ],
+      "default_tendencies": [
+        "待专业资料确认"
+      ],
+      "action_guidance": [
+        "先核事实与机制",
+        "再选模块变体"
+      ],
+      "override_factors": [
+        "接入/部署方式",
+        "我方角色",
+        "监管特殊要求"
+      ],
+      "required_source_slots": [
+        "official_law",
+        "verified_practice_article"
+      ],
+      "source_status": "professional_sources_missing",
+      "sample_support_status": "placeholder_only_insufficient_representatives",
+      "gold_family_count_local_summary": 0,
+      "representative_family_count_local_summary": 0,
+      "reviewer": null,
+      "reviewed_at": null,
+      "legal_checked_at": null
     }
   ],
   "schema_version": "2.2.0"

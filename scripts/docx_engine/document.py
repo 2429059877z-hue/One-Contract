@@ -894,8 +894,23 @@ class Document:
         durable_id = _generate_hex_id()
         timestamp, timestamp_utc = self._resolve_timestamps()
 
-        # Add comment ranges to document.xml immediately
-        self._document.insert_before(start, self._comment_range_start_xml(comment_id))
+        # Add comment ranges to document.xml immediately.
+        # A commentRangeStart must live inside a paragraph; inserting it before
+        # a block-level w:p produces body-level markup that Word may repair.
+        if start.tagName == "w:p":
+            ppr = None
+            for child in start.childNodes:
+                if getattr(child, "tagName", None) == "w:pPr":
+                    ppr = child
+                    break
+            if ppr is not None:
+                self._document.insert_after(ppr, self._comment_range_start_xml(comment_id))
+            elif start.firstChild is not None:
+                self._document.insert_before(start.firstChild, self._comment_range_start_xml(comment_id))
+            else:
+                self._document.append_to(start, self._comment_range_start_xml(comment_id))
+        else:
+            self._document.insert_before(start, self._comment_range_start_xml(comment_id))
 
         # If end node is a paragraph, append comment markup inside it
         # Otherwise insert after it (for run-level anchors)
@@ -951,18 +966,29 @@ class Document:
         durable_id = _generate_hex_id()
         timestamp, timestamp_utc = self._resolve_timestamps()
 
-        # Add comment ranges to document.xml immediately
-        parent_start_elem = self._document.get_node(
-            tag="w:commentRangeStart", attrs={"w:id": str(parent_comment_id)}
-        )
+        # Add comment ranges to document.xml immediately.
+        # Point-anchored comments (WPS-style: only w:commentReference, no
+        # w:commentRangeStart) are legal; anchor the reply around the parent
+        # reference run so the reply keeps a closed range of its own.
+        try:
+            parent_start_elem = self._document.get_node(
+                tag="w:commentRangeStart", attrs={"w:id": str(parent_comment_id)}
+            )
+        except ValueError:
+            parent_start_elem = None
         parent_ref_elem = self._document.get_node(
             tag="w:commentReference", attrs={"w:id": str(parent_comment_id)}
         )
 
-        self._document.insert_after(
-            parent_start_elem, self._comment_range_start_xml(comment_id)
-        )
         parent_ref_run = parent_ref_elem.parentNode
+        if parent_start_elem is not None:
+            self._document.insert_after(
+                parent_start_elem, self._comment_range_start_xml(comment_id)
+            )
+        else:
+            self._document.insert_before(
+                parent_ref_run, self._comment_range_start_xml(comment_id)
+            )
         self._document.insert_after(
             parent_ref_run, f'<w:commentRangeEnd w:id="{comment_id}"/>'
         )

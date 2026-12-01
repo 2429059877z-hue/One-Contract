@@ -149,20 +149,35 @@ def _normalize_number(value):
 
 
 def contract_references(text):
-    # Laws and contracts both use “第X条”. A named legal instrument scopes
-    # following article references until a sentence/semicolon or explicit
-    # contract reference. Do not claim to validate law numbers here.
-    for clause in re.split(r'[。；;\n]',text):
-        for match in REFERENCE.finditer(clause):
-            prefix = clause[:match.start()]
-            laws = list(re.finditer(r'《[^》]+》|(?:民法典|公司法|劳动法|司法解释)',prefix))
-            if laws:
-                instrument = laws[-1].group()
-                tail = prefix[laws[-1].end():]
-                is_contract = any(k in instrument for k in ('合同','协议','执行单','订单')) and not any(k in instrument for k in ('合同法','合同编','司法解释'))
-                if not is_contract and not re.search(r'本合同|本协议|合同第|协议第',tail):
-                    continue
-            yield match.group(1)
+    # 法律与合同都用"第X条"。作用域取整段内最近一个《》（E-01：跨分句仍属同一法律），
+    # 遇明确合同指代（本合同/本协议/合同/协议）重置为合同。法律条文（法/条例/规定/办法/
+    # 解释等，含书名带"合同"的司法解释）不当合同条号；此处不校验法条号真伪。
+    instrument = None
+    events = re.compile(r'《[^》]+》|' + REFERENCE.pattern)
+    for match in events.finditer(text):
+        token = match.group()
+        if token.startswith('《'):
+            instrument = token
+            continue
+        prefix = text[:match.start()]
+        last_law = None
+        for m in re.finditer(r'《[^》]+》|民法典|公司法|劳动法|司法解释', prefix):
+            last_law = m
+        last_contract = None
+        for m in re.finditer(r'本合同|本协议|合同\s*$|协议\s*$', prefix):
+            last_contract = m
+        if last_contract and (not last_law or last_contract.start() > last_law.start()):
+            instrument = '合同'
+        elif last_law:
+            instrument = last_law.group()
+        if instrument and instrument != '合同':
+            name = instrument.strip('《》')
+            is_law = (name in ('民法典', '公司法', '劳动法') or '司法解释' in name
+                      or bool(re.search(r'(法|条例|规定|办法|解释|纪要|通知|意见|细则)$', name)))
+            is_contract = any(k in name for k in ('合同', '协议', '执行单', '订单')) and not is_law
+            if not is_contract:
+                continue
+        yield match.group(1)
 
 
 def source_clause_references(source_view):
@@ -207,6 +222,20 @@ def report_reference_diagnostics(plan, source_view, *, report_text=None):
     Keep the guard conservative and offer a concrete unnumbered rewrite.
     """
     refs, labels = source_clause_references(source_view)
+    # B-04：本 plan insert 新增的条款号并入可用引用——属合法新增，不是原文已有，
+    # 不应误报 UNKNOWN_REPORT_CLAUSE。仅取 insert_text 首行的条号/ leading 编号。
+    for finding in get_findings(plan):
+        if not isinstance(finding, dict):
+            continue
+        insert_text = finding.get("insert_text")
+        if not insert_text:
+            continue
+        first_line = str(insert_text).split("\n")[0]
+        for m in REFERENCE.finditer(first_line):
+            refs.add(_normalize_number(m.group(1)))
+        lead = re.match(r"^\s*(\d+(?:[.．]\d+)+)", first_line)
+        if lead:
+            refs.add(_normalize_number(lead.group(1)))
     diagnostics = []
     values = list(_text_leaves(plan.get('summary', {}), 'summary'))
     if report_text is not None:
@@ -221,7 +250,7 @@ def report_reference_diagnostics(plan, source_view, *, report_text=None):
                     'available_clause_references': labels,
                     'suggestion': ('使用原文的条款标题或编号（可用引用：' + ('、'.join(labels) or '无显式条款编号')
                                    + '）；新增条款改写为“拟新增的‘条款名称’条款”。'
-                                   '检查 summary 全部字段；法律引文须在同一分句内先写明《法律名称》。'),
+                                   '检查 summary 全部字段；法律引文写明《法律名称》（作用域及于整段），合同条号用本合同/本协议或原文编号。'),
                 })
     return diagnostics
 

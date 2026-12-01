@@ -117,6 +117,10 @@ XML 可解析不等于 Word 可用，关系和渲染仍是独立门。
 拒绝应恢复文字、段落数及原编号，接受应保留后续段落的格式。多段插入各有独立段落标记，
 拒绝后不能留下空白行。末段、跨表格边界和节分隔仍属保守拒绝范围。
 
+**编号继承（已知行为，C-6／1123 案）**：`insert` 在带编号的锚点段后插入时，新段可能继承锚点的 `numId`
+（如 1123 继承 `numId=2` 顶编号）。这是 OOXML 段落属性继承的已知行为，不是引擎缺陷；
+排查"新增条款编号不对"时先确认是否继承所致，再决定显式重置编号或改用无编号锚点。拒绝视图应恢复原编号。
+
 ## 七、渲染与人工检查
 
 质量门在找到 LibreOffice、`pdfinfo` 和 `pdftoppm` 时会自动生成 PDF 和逐页 PNG。也可在需要时使用 documents 技能的 `render_docx.py` 复核：
@@ -137,6 +141,13 @@ env TMPDIR=/private/tmp python render_docx.py qa/rejected.docx --output_dir qa/r
 - 审阅件与原件的非目标格式差异。
 
 LibreOffice 通过只证明该引擎下的可加载和渲染。未做 Microsoft Word GUI 实机测试时，明确标注“Word 实机未验证”。
+
+### 渲染环境复用步骤（C-5，1119/1122/1123 反复手搓的归纳）
+
+1. **工具探测**：先跑 `python -m scripts.render_tools`（`diagnose_rendering_tools()`）确认 `soffice`/`pdfinfo`/`pdftoppm` 是否齐备；缺项按提示补 Poppler/LibreOffice，不临时手搓路径。
+2. **LibreOffice 中文字体**：headless 渲染缺中文字体时，把字体复制进 `-env:UserInstallation` 指定目录的 `user/fonts/`（1122 案实证），再渲染；不改系统字体目录。
+3. **leftChars 复核**：LibreOffice 可能把首行按 `leftChars` 推出页外，而 Word/QuickLook 正常（1123 案）。这是渲染引擎差异，不是合同版式缺陷；版式终核以 Word 实机为准，LibreOffice 仅作代理证据。
+4. **口径不变**：以上只是复用步骤，不改变质量门口径——渲染证据仍是代理，结构验证版不等于视觉终版。
 
 无渲染命令时，`--visual-policy allow-structural` 可返回 `STRUCTURAL_ONLY` 并继续执行，但仅用于保存和检查中间成果，必须标注“结构验证版”与尚缺的验证，不能据此宣布默认合同交付完成。应继续补齐渲染和逐页检查；用户明确调整交付范围的除外。`--visual-policy require` 则把缺失渲染环境视为硬失败。
 

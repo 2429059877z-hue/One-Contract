@@ -580,11 +580,21 @@ class ContractReviewer:
         return clone.toxml()
 
     def _build_text_element_xml(self, text, *, deleted=False):
-        escaped = html.escape(text, quote=False)
+        # 换行成为真实 <w:br/>（A5，来源 1026 退休返聘快照）：多行条款可在单段内换行，
+        # 否则 \n 会被 Word 当作字面空白。空行只保留 <w:br/>，不写空 w:t。
         tag_name = "w:delText" if deleted else "w:t"
-        preserve_space = text[:1].isspace() or text[-1:].isspace()
-        space_attr = ' xml:space="preserve"' if preserve_space else ""
-        return f"<{tag_name}{space_attr}>{escaped}</{tag_name}>"
+        parts = str(text).split("\n")
+        out = []
+        for index, part in enumerate(parts):
+            if index:
+                out.append("<w:br/>")
+            if part == "":
+                continue
+            escaped = html.escape(part, quote=False)
+            preserve_space = part[:1].isspace() or part[-1:].isspace()
+            space_attr = ' xml:space="preserve"' if preserve_space else ""
+            out.append(f"<{tag_name}{space_attr}>{escaped}</{tag_name}>")
+        return "".join(out)
 
     def _build_run_xml(self, text, template_run=None, *, deleted=False):
         if not text:

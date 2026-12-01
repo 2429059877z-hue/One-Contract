@@ -385,7 +385,27 @@
     "mod-work-materials",
     "mod-work-result-spec",
     "mod-work-subcontract",
-    "mod-work-termination"
+    "mod-work-termination",
+    "mod-data-processing",
+    "mod-exit-portability",
+    "mod-fee-renewal",
+    "mod-sla-support",
+    "mod-subscription-scope",
+    "mod-ai-training-data",
+    "mod-ai-output-content",
+    "mod-ai-liability-cap",
+    "mod-ai-compliance-qualification",
+    "mod-ai-personal-info",
+    "mod-ai-exit-model-version",
+    "mod-medical-ai-not-device",
+    "mod-medical-ai-registration",
+    "mod-medical-ai-filing-redlines",
+    "mod-oss-license-scope",
+    "mod-oss-training-data",
+    "mod-oss-commercial-filing",
+    "mod-compute-responsibility-split",
+    "mod-compute-ops-authorization",
+    "mod-compute-exit-assets"
   ],
   "active_type_ids": [
     "type-advertising-service",
@@ -479,7 +499,11 @@
     "type-trademark-assignment",
     "type-trademark-license",
     "type-user-platform-terms",
-    "type-valuation-adjustment-agreement"
+    "type-valuation-adjustment-agreement",
+    "type-ai-service",
+    "type-medical-ai",
+    "type-opensource-model",
+    "type-ai-compute"
   ],
   "approval_status": "active",
   "blocked_by": [],
@@ -495,13 +519,13 @@
   },
   "domain_layer_version": "1.0.0",
   "framework_counts": {
-    "docx_skeletons": 20,
+    "docx_skeletons": 23,
     "domain_principles": 10,
     "experience_cards": 27,
     "module_groups": 43,
-    "modules": 371,
-    "principles": 109,
-    "sources": 57,
+    "modules": 386,
+    "principles": 113,
+    "sources": 67,
     "triggers": 19
   },
   "install_eligible": true,
@@ -690,6 +714,56 @@
         "modules": 311,
         "module_groups": 13
       }
+    },
+    "saas_module_activation_20261124": {
+      "authorized_by": "马也（产品负责人）2026-11-24 确认批准素材库提炼规则",
+      "note": "D-01：SaaS 五模块（订阅范围/SLA/费用续期/退出可携/数据处理）经素材库蒸馏充实并获律师批准，启用；SaaS 不再必然 coverage_reduced。机制测试改以仍有 inactive 模块的类型守护。",
+      "newly_activated_module_ids": [
+        "mod-data-processing",
+        "mod-exit-portability",
+        "mod-fee-renewal",
+        "mod-sla-support",
+        "mod-subscription-scope"
+      ],
+      "legal_verification": "个保法第6/20/21条、生成式AI暂行办法、标识办法经元典核验；其余引用法条待逐项复核",
+      "active_modules_after": 316
+    },
+    "ai_service_activation_20261125": {
+      "authorized_by": "马也（产品负责人）2026-11-25 批准 D-02 启用（风险接受：暂无批准合同族）",
+      "note": "D-02 六模块＋type-ai-service 启用；暂无批准合同族（≥3 门未满足），产品负责人风险接受（先例 3.1.0-preview.2）；DOCX 母版仍 candidate；原则卡为框架候选。",
+      "newly_activated_type_ids": [
+        "type-ai-service"
+      ],
+      "newly_activated_module_ids": [
+        "mod-ai-training-data",
+        "mod-ai-output-content",
+        "mod-ai-liability-cap",
+        "mod-ai-compliance-qualification",
+        "mod-ai-personal-info",
+        "mod-ai-exit-model-version"
+      ],
+      "active_counts_after": {
+        "types": 93,
+        "modules": 322
+      }
+    },
+    "ai_service_contract_families_approval_20261130": {
+      "authorized_by": "马也（产品负责人）2026-11-30 批准",
+      "approved_family_ids": [
+        "tpl-ec-05-022-base-skeleton",
+        "tpl-ec-05-022-strong-skeleton",
+        "tpl-ec-05-022-balanced-skeleton"
+      ],
+      "note": "批准3份AI服务合同族骨架；DOCX母版approval_status仍candidate（母版独立审批）。"
+    },
+    "verticals_activation_20261130": {
+      "authorized_by": "马也（产品负责人）2026-11-30 批准（风险接受：暂无批准合同族）",
+      "newly_activated_type_ids": [
+        "type-medical-ai",
+        "type-opensource-model",
+        "type-ai-compute"
+      ],
+      "note": "医疗AI/开源模型/算力平台三垂类启用；合同族待补；母版candidate。"
     }
   },
   "runtime_eligible_status": "active",

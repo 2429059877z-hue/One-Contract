@@ -160,27 +160,41 @@ def _collect_pending_items(
     meta: dict[str, Any],
     findings: list[dict[str, Any]],
 ) -> list[str]:
-    """Collect only fill items, explicit lists and explicit placeholder markers."""
-    labels: list[str] = []
+    """Collect fill items / explicit lists / placeholder markers，附所在条款位置（C-03）。
+
+    返回 [{label, clause}]：label 保持干净（进 【待填：label】 标记），clause 在标记外
+    以「（位置：…）」披露，避免把条款塞进占位标记里。按 label 去重，保留首次出现的条款。
+    """
+    items: list[dict] = []
+    seen: set[str] = set()
+
+    def add(label: Any, clause: str = "") -> None:
+        text = str(label).strip()
+        if not text or text in seen:
+            return
+        seen.add(text)
+        items.append({"label": text, "clause": str(clause or "").strip()})
+
     for container in (plan, summary, meta):
         for key in PENDING_KEYS:
             for label in _pending_labels(container.get(key)):
-                _append_unique(labels, label)
+                add(label)
 
     for finding in findings:
+        clause = _first_text(finding.get("clause"), finding.get("clause_position"), finding.get("title"))
         for key in PENDING_KEYS:
             for label in _pending_labels(finding.get(key)):
-                _append_unique(labels, label)
+                add(label, clause)
         if finding.get("pending_kind") == "fill":
             for value in (finding.get("unknown_facts"), finding.get("assumptions")):
                 for label in _pending_labels(value):
-                    _append_unique(labels, label)
+                    add(label, clause)
 
     # Markers may also be embedded in replacement text, comments or summaries.
     for text in _walk_text_values(plan):
         for label in PENDING_MARKER_RE.findall(text):
-            _append_unique(labels, label)
-    return labels
+            add(label)
+    return items
 
 
 def _is_tax_finding(item: dict[str, Any]) -> bool:
@@ -210,6 +224,9 @@ def _as_tax_suggestion(value: Any) -> str:
     if not text:
         return ""
     if text.startswith(("建议", "可考虑", "宜")):
+        return text
+    # 完整陈述句（主语开头）前置"建议"会反转语义（E-02：建议本合同未明确…），不加前缀。
+    if re.match(r'^(本合同|本协议|本条|双方|甲方|乙方|合同|该|本|当事人|买方|卖方)', text):
         return text
     return f"建议{text}"
 
@@ -301,6 +318,10 @@ def _resolve_parties(summary: dict[str, Any], meta: dict[str, Any]) -> str:
                 if party_b:
                     parts.append(f"乙方：{party_b}")
                 return "；".join(parts)
+            # 非标准键（买方/卖方等）兜底显示其值，避免报告主体「未提及」（C-3）。
+            values = [str(v).strip() for v in parties.values() if str(v).strip()]
+            if values:
+                return "；".join(values)
 
         party_list = _to_text_list(parties)
         if party_list:
@@ -567,8 +588,9 @@ def _report_completeness_errors(
         )
     if plan is not None and not isinstance(plan.get("linkage_checklist"), dict):
         errors.append(
-            "缺少条款联动必检清单（linkage_checklist）——五组：付款交付验收／变更解除违约／"
-            "保密数据知识产权／责任限制赔偿保险／到期退出交接，每组须登记 checked 或 not_applicable+理由"
+            "缺少条款联动必检清单（linkage_checklist）——七组：付款交付验收／变更解除违约／"
+            "保密数据知识产权／责任限制赔偿保险／角色边界与第三方／到期退出交接／争议解决与管辖，"
+            "每组须登记 checked 或 not_applicable+理由（历史 2.0 计划按六组，不追溯）"
         )
     for index, item in enumerate(findings, start=1):
         finding_id = f"第 {index} 项意见"
@@ -729,23 +751,23 @@ def _execution_status_lines(
         return []
     lines = [""]
     if failed_items or quality_errors or report_errors:
-        lines.append("> 提示：本次审查存在未完成事项，不得作为正式交付版本；请人工复核后再作处理。")
+        lines.append("提示：本次审查存在未完成事项，不得作为正式交付版本；请人工复核后再作处理。")
     if directed_items:
-        lines.append("> 定向阻断：下列具体输出/动作已停止，其他不受影响的审查项已继续执行。")
+        lines.append("定向阻断：下列具体输出/动作已停止，其他不受影响的审查项已继续执行。")
         for index, item in enumerate(directed_items, 1):
-            lines.append(f"> - 第 {index} 项受限动作已停止，请核对相应审查意见。")
+            lines.append(f"- 第 {index} 项受限动作已停止，请核对相应审查意见。")
     if structural_only:
-        lines.append("> 交付级别：当前仅为结构验证版，未取得完整渲染证据，不得冒充视觉终版。")
+        lines.append("交付级别：当前仅为结构验证版，未取得完整渲染证据，不得冒充视觉终版。")
     if failed_items:
-        lines.append("> 未完整落文项目：")
+        lines.append("未完整落文项目：")
         for index, item in enumerate(failed_items, 1):
-            lines.append(f"> - 第 {index} 项修改未能完成，请人工复核修订稿。")
+            lines.append(f"- 第 {index} 项修改未能完成，请人工复核修订稿。")
     if quality_errors:
-        lines.append("> - 文档检查发现异常，须修复后重新出稿。")
+        lines.append("- 文档检查发现异常，须修复后重新出稿。")
     if report_errors:
-        lines.append("> 报告未闭合事项：")
+        lines.append("报告未闭合事项：")
         for error in report_errors:
-            lines.append(f"> - {_safe_line(error)}")
+            lines.append(f"- {_safe_line(error)}")
     return lines
 
 
@@ -805,6 +827,15 @@ def _enforce_section_contract(report_text: str) -> list[str]:
     return missing
 
 
+def _strip_internal_codes(text: Any) -> str:
+    """B-05：生效资产展示去除内部编码（EC-/type-/mod- 等），避免对外泄漏；
+    编码仍保留在 plan 溯源中。纯编码时给业务语言兜底。"""
+    from scripts.review.delivery_checks import INTERNAL
+    cleaned = INTERNAL.sub("", str(text or ""))
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" 、，,;；")
+    return cleaned or "已启用资产（编码见计划溯源）"
+
+
 def _resolve_coverage_section(
     meta: dict[str, Any],
     summary: dict[str, Any],
@@ -843,8 +874,16 @@ def _resolve_coverage_section(
         "",
         f"- 命中类型：{hit}{suffix}",
         f"- 本项目已审查深度：{depth}",
-        f"- 生效资产：{_safe_line(assets)}",
+        f"- 生效资产：{_safe_line(_strip_internal_codes(assets))}",
     ]
+    router_initial = provenance.get("router_initial") or {}
+    proposed_type = _first_text(provenance.get("proposed_type_id"), type_id)
+    if router_initial.get("primary_type_id") and router_initial.get("primary_type_id") != proposed_type:
+        confirmed = (provenance.get("human_confirmation") or {}).get("confirmed")
+        lines.append(
+            "- 分类复核：按标题的初判与按交易实质的归类不一致，已改判；人工确认："
+            + ("已确认。" if confirmed else "未确认（须确认后再用专项规则）。")
+        )
     if stub_topics:
         lines.append(
             "- 本类型下暂无具体检查项的议题："
@@ -970,7 +1009,9 @@ def render_review_report(
     reviewer_department = _first_text(meta.get("reviewer_department"))
     client_name = _safe_line(meta.get("client_name"))
     party_role = _safe_line(meta.get("party_role") or meta.get("role"))
-    review_intensity = _safe_line(meta.get("review_intensity"))
+    from scripts.review.review_runtime import normalize_review_intensity
+    _intensity = normalize_review_intensity(meta.get("review_intensity")) or "常规"
+    review_intensity = "克制（精简版·仅必要条款）" if _intensity == "克制" else (_safe_line(meta.get("review_intensity")) or "常规")
     contract_type = _safe_line(
         _resolve_meta_text(summary, meta, "contract_type") or contract_name
     )
@@ -1078,6 +1119,13 @@ def render_review_report(
 
     lines.extend(_resolve_coverage_section(meta, summary, contract_type))
 
+    precheck_notes = _to_text_list(summary.get("commercial_precheck_notes"))
+    if str(meta.get("commercial_precheck")).lower() in ("true", "1", "yes", "on") and precheck_notes:
+        lines.extend(["", "## 商务前置提示（可选）", ""])
+        for note in precheck_notes:
+            lines.append(f"- {_safe_line(note)}")
+        lines.append("- 市场均价/规格等仅供核实参考，金额以双方确认为准；可复用要点沉淀至问题汇总清单，经批准后入细分知识库。")
+
     lines.extend(
         [
             "## 二、综合审查意见",
@@ -1139,13 +1187,25 @@ def render_review_report(
             from scripts.review.action_executor import normalize_action, infer_revision_action
             requested_action = normalize_action(item.get("action"), default="auto")
             proposal_action = infer_revision_action(item) if requested_action == "auto" else requested_action
-            if target_text:
+            # 链式 insert 的 target_text 可能是上一条新增条款，不是原文；
+            # 作者可用 source_text 指明真实原文（A7，来源 1028 神踪×卡皮吧啦快照）。
+            display_text = _first_text(item.get("source_text"), target_text)
+            if display_text:
                 # target_text for insertion identifies its anchor, not deleted text.
                 label = "插入位置（其后）" if proposal_action == "insert" else "原条款"
-                lines.append(f"- {label}：{target_text}")
+                lines.append(f"- {label}：{_safe_line(display_text)}")
             if revision_text:
                 label = "建议新增" if proposal_action == "insert" else "建议修改"
                 lines.append(f"- {label}：{revision_text}")
+            rights_review = item.get("rights_elements_review")
+            if isinstance(rights_review, list) and rights_review:
+                lines.append("- 权利要件核对：")
+                for element in rights_review:
+                    if isinstance(element, dict):
+                        name = _first_text(element.get("element"), element.get("name"))
+                        decision = _first_text(element.get("decision"))
+                        reason = _first_text(element.get("reason"))
+                        lines.append(f"  - {name}：{decision}（{_safe_line(reason)}）")
             if is_directed_blocked:
                 lines.append(f"- 定向阻断理由：{_safe_line(block.get('reason'))}")
                 required_outputs = _to_text_list(block.get("required_outputs"))
@@ -1169,6 +1229,7 @@ def render_review_report(
             "- 本意见书基于当前提供的合同文本、已识别事实和现行有效规则形成，仅供本次合同谈判、修订和签署决策时参考。",
             "- 如后续合同文本、项目事实、审批程序、对方主体信息或交易安排发生变化，本意见书内容应相应调整。",
             "- 本意见书不替代项目事实核查、主体资信核查、审批合规核查及专项法律意见。",
+            *(["- 本次为克制精简版审查，仅覆盖必要条款（效力/强制性、重大权利归属、重大责任、管辖、解除、付款核心），非全量审查；未覆盖事项不代表无风险。"] if _intensity == "克制" else []),
             "",
             "## 六、出具信息",
             "",
@@ -1182,7 +1243,8 @@ def render_review_report(
     lines.extend(["## 【待填事项汇总】", ""])
     if pending_items:
         for item in pending_items:
-            lines.append(f"- 【待填：{item}】——请在签署或交付前核实并补齐。")
+            context = f"（位置：{item['clause']}）" if item.get("clause") else ""
+            lines.append(f"- 【待填：{item['label']}】{context}——请在签署或交付前核实并补齐。")
     else:
         lines.append("- 当前未识别需汇总的待填事项。")
 
