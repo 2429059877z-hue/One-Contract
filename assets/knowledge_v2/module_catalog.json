@@ -32650,7 +32650,8 @@
         "src-ai-procurement-pitfalls-2026",
         "src-ai-service-contract-review-2026",
         "src-opensource-model-commercial-2-2025"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-ai-output-content",
@@ -32718,7 +32719,8 @@
       "source_ids": [
         "src-ai-service-contract-review-2026",
         "src-ai-procurement-pitfalls-2026"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-ai-liability-cap",
@@ -32784,7 +32786,8 @@
       "source_ids": [
         "src-ai-procurement-pitfalls-2026",
         "src-ai-service-contract-review-2026"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-ai-compliance-qualification",
@@ -32850,7 +32853,8 @@
         "src-ai-procurement-pitfalls-2026",
         "src-opensource-model-commercial-2-2025",
         "src-ant-medical-llm-2026"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-ai-personal-info",
@@ -32917,7 +32921,8 @@
       "source_ids": [
         "src-ai-service-contract-review-2026",
         "src-ai-procurement-pitfalls-2026"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-ai-exit-model-version",
@@ -32986,7 +32991,8 @@
         "src-ai-procurement-pitfalls-2026",
         "src-ai-service-contract-review-2026",
         "src-ai-compute-shared-responsibility-2026"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-medical-ai-not-device",
@@ -33045,7 +33051,8 @@
       },
       "legal_basis_notes": [
         "相关监管规定（见来源文章，法条待逐项核验）"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-medical-ai-registration",
@@ -33104,7 +33111,8 @@
       },
       "legal_basis_notes": [
         "相关监管规定（见来源文章，法条待逐项核验）"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-medical-ai-filing-redlines",
@@ -33163,7 +33171,8 @@
       },
       "legal_basis_notes": [
         "相关监管规定（见来源文章，法条待逐项核验）"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-oss-license-scope",
@@ -33222,7 +33231,8 @@
       },
       "legal_basis_notes": [
         "相关监管规定（见来源文章，法条待逐项核验）"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-oss-training-data",
@@ -33281,7 +33291,8 @@
       },
       "legal_basis_notes": [
         "相关监管规定（见来源文章，法条待逐项核验）"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-oss-commercial-filing",
@@ -33340,7 +33351,8 @@
       },
       "legal_basis_notes": [
         "相关监管规定（见来源文章，法条待逐项核验）"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-compute-responsibility-split",
@@ -33398,7 +33410,8 @@
       },
       "legal_basis_notes": [
         "相关监管规定（见来源文章，法条待逐项核验）"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-compute-ops-authorization",
@@ -33456,7 +33469,8 @@
       },
       "legal_basis_notes": [
         "相关监管规定（见来源文章，法条待逐项核验）"
-      ]
+      ],
+      "source_family_ids": []
     },
     {
       "module_id": "mod-compute-exit-assets",
@@ -33514,7 +33528,8 @@
       },
       "legal_basis_notes": [
         "相关监管规定（见来源文章，法条待逐项核验）"
-      ]
+      ],
+      "source_family_ids": []
     }
   ],
   "schema_version": "2.2.0"

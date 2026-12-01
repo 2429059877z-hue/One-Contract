@@ -696,8 +696,10 @@
           "type-trademark-license",
           "type-user-platform-terms"
         ],
-        "total_type_count": 21,
+        "total_type_count": 25,
         "unsupported_type_ids": [
+          "type-ai-compute",
+          "type-ai-service",
           "type-catalog-419ab47a4b145c5d9cc1",
           "type-catalog-5a5d8448396f51bfbbc4",
           "type-catalog-ad44290ddaa05d9e9bc6",
@@ -705,6 +707,8 @@
           "type-catalog-e87416b301f85cacb84d",
           "type-catalog-f82ed7ac53bc5663a8bb",
           "type-commercial-confidentiality",
+          "type-medical-ai",
+          "type-opensource-model",
           "type-system-operations-maintenance"
         ]
       },

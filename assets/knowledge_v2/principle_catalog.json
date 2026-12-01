@@ -8263,9 +8263,9 @@
       "type_id": "type-ai-service",
       "type_code": "EC-05-022",
       "name": "AI服务审查原则卡框架",
-      "activation_status": "inactive",
-      "approval_status": "candidate",
-      "content_status": "candidate_framework_only",
+      "activation_status": "active",
+      "approval_status": "active",
+      "content_status": "lawyer_approved_framework_active_20261130",
       "version": "0.1.0",
       "linked_module_ids": [
         "mod-ai-training-data",
@@ -8318,18 +8318,18 @@
       "sample_support_status": "three_approved_skeleton_families_20261130",
       "gold_family_count_local_summary": 3,
       "representative_family_count_local_summary": 0,
-      "reviewer": null,
-      "reviewed_at": null,
-      "legal_checked_at": null
+      "reviewer": "马也（产品负责人）2026-11-30 批准（风险接受）",
+      "reviewed_at": "2026-11-30",
+      "legal_checked_at": "2026-11-30"
     },
     {
       "doctrine_id": "doctrine-medical-ai",
       "type_id": "type-medical-ai",
       "type_code": "EC-05-023",
       "name": "医疗AI审查原则卡框架",
-      "activation_status": "inactive",
-      "approval_status": "candidate",
-      "content_status": "candidate_framework_only",
+      "activation_status": "active",
+      "approval_status": "active",
+      "content_status": "lawyer_approved_framework_active_20261130",
       "version": "0.1.0",
       "linked_module_ids": [
         "mod-medical-ai-not-device",
@@ -8372,18 +8372,18 @@
       "sample_support_status": "placeholder_only_insufficient_representatives",
       "gold_family_count_local_summary": 0,
       "representative_family_count_local_summary": 0,
-      "reviewer": null,
-      "reviewed_at": null,
-      "legal_checked_at": null
+      "reviewer": "马也（产品负责人）2026-11-30 批准（风险接受）",
+      "reviewed_at": "2026-11-30",
+      "legal_checked_at": "2026-11-30"
     },
     {
       "doctrine_id": "doctrine-opensource-model",
       "type_id": "type-opensource-model",
       "type_code": "EC-05-024",
       "name": "开源模型接入审查原则卡框架",
-      "activation_status": "inactive",
-      "approval_status": "candidate",
-      "content_status": "candidate_framework_only",
+      "activation_status": "active",
+      "approval_status": "active",
+      "content_status": "lawyer_approved_framework_active_20261130",
       "version": "0.1.0",
       "linked_module_ids": [
         "mod-oss-license-scope",
@@ -8426,18 +8426,18 @@
       "sample_support_status": "placeholder_only_insufficient_representatives",
       "gold_family_count_local_summary": 0,
       "representative_family_count_local_summary": 0,
-      "reviewer": null,
-      "reviewed_at": null,
-      "legal_checked_at": null
+      "reviewer": "马也（产品负责人）2026-11-30 批准（风险接受）",
+      "reviewed_at": "2026-11-30",
+      "legal_checked_at": "2026-11-30"
     },
     {
       "doctrine_id": "doctrine-ai-compute",
       "type_id": "type-ai-compute",
       "type_code": "EC-05-025",
       "name": "AI算力平台审查原则卡框架",
-      "activation_status": "inactive",
-      "approval_status": "candidate",
-      "content_status": "candidate_framework_only",
+      "activation_status": "active",
+      "approval_status": "active",
+      "content_status": "lawyer_approved_framework_active_20261130",
       "version": "0.1.0",
       "linked_module_ids": [
         "mod-compute-responsibility-split",
@@ -8480,9 +8480,9 @@
       "sample_support_status": "placeholder_only_insufficient_representatives",
       "gold_family_count_local_summary": 0,
       "representative_family_count_local_summary": 0,
-      "reviewer": null,
-      "reviewed_at": null,
-      "legal_checked_at": null
+      "reviewer": "马也（产品负责人）2026-11-30 批准（风险接受）",
+      "reviewed_at": "2026-11-30",
+      "legal_checked_at": "2026-11-30"
     }
   ],
   "schema_version": "2.2.0"

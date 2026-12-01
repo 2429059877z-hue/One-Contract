@@ -61,7 +61,11 @@
     "doctrine-training-service-period",
     "doctrine-transport-cargo-delivery",
     "doctrine-vam-validity-performance",
-    "doctrine-work-contract-result-control"
+    "doctrine-work-contract-result-control",
+    "doctrine-ai-service-chain",
+    "doctrine-medical-ai",
+    "doctrine-opensource-model",
+    "doctrine-ai-compute"
   ],
   "active_domain_doctrine_ids": [
     "domain-doctrine-ec-01",
