@@ -41,6 +41,11 @@ EXPERIENCE_REQUIRED = {
     "experience_id", "type_id", "title", "source_ids", "source_status",
     "observation", "review_rule", "limits", "approval_status", "activation_status",
 }
+TRAIT_REQUIRED = {
+    "trait_id", "name", "version", "approval_status", "activation_status",
+    "reviewer", "reviewed_at", "legal_checked_at", "roles", "signal_keywords",
+    "review_objective", "hard_boundaries", "checks", "variants",
+}
 DOMAIN_PRINCIPLE_REQUIRED = {
     "domain_doctrine_id", "domain_code", "domain_name", "version", "coverage",
     "review_objectives", "judgment_coordinates", "review_sequence",
@@ -392,6 +397,19 @@ def main() -> int:
             errors.append(f"active experience {experience.get('experience_id')} serves no active type")
         if not set(experience.get("source_ids", [])).issubset(source_ids):
             errors.append(f"experience {experience.get('experience_id')} references unknown source")
+    trait_catalog_path = assets / "trait_catalog.json"
+    traits = load(trait_catalog_path).get("assets", []) if trait_catalog_path.is_file() else []
+    trait_ids = [item.get("trait_id") for item in traits]
+    if len(trait_ids) != len(set(trait_ids)):
+        errors.append("trait ids must be unique")
+    for trait in traits:
+        tid = trait.get("trait_id")
+        missing = TRAIT_REQUIRED - set(trait)
+        if missing:
+            errors.append(f"trait {tid} missing {sorted(missing)}")
+        if not str(tid or "").startswith("trait-"):
+            errors.append(f"trait {tid} must start with trait-")
+        _validate_independent_state(trait, label=f"trait {tid}", errors=errors)
     counts = manifest.get("framework_counts", {})
     expected_counts = {
         "domain_principles": len(domain_principles),

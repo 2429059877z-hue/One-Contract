@@ -15,6 +15,7 @@ import tempfile
 import unicodedata
 import zipfile
 from collections import Counter
+from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -24,8 +25,12 @@ import defusedxml.ElementTree as ET
 
 try:
     from .revision_views import REVISION_TAGS, create_revision_view
+    from .contact_sheet import build_delta_contact_sheets
+    from .pdf_native_macos import is_macos_pdfkit_tool, rasterize_pdfs_macos_pdfkit
 except ImportError:
     from revision_views import REVISION_TAGS, create_revision_view
+    from contact_sheet import build_delta_contact_sheets
+    from pdf_native_macos import is_macos_pdfkit_tool, rasterize_pdfs_macos_pdfkit
 
 try:
     from ..render_tools import diagnose_rendering_tools
@@ -50,6 +55,17 @@ STORY_PATTERN = re.compile(
 )
 ENCODING_RE = re.compile(br"<\?xml[^>]*encoding=[\"']([^\"']+)[\"']", re.I)
 VISUAL_POLICIES = {"require", "allow-structural", "structural-only"}
+_FONT_SUFFIXES = {".ttf", ".otf", ".ttc", ".otc", ".dfont"}
+_FONT_COUNT_CACHE: dict[tuple[str, int], int] = {}
+_FONTCONFIG_PROBE_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
+
+
+def _is_unpatched_function(fn: Any, module_prefix: str) -> bool:
+    return (
+        callable(fn)
+        and not hasattr(fn, "assert_called")
+        and str(getattr(fn, "__module__", "")).startswith(module_prefix)
+    )
 
 
 def _local_name(tag: str) -> str:
@@ -331,15 +347,23 @@ def _render_font_environment(workspace: Path) -> tuple[dict[str, str], dict[str,
         "warnings": [],
         "visual_validation": "not_performed",
     }
+    dir_signatures: list[tuple[str, int]] = []
     for directory in directories:
         try:
-            diagnostic["font_file_counts"][str(directory)] = sum(
-                1 for path in directory.rglob("*")
-                if path.is_file() and path.suffix.lower() in {".ttf", ".otf", ".ttc", ".otc", ".dfont"}
-            )
+            mtime_ns = directory.stat().st_mtime_ns
+            cache_key = (str(directory), mtime_ns)
+            dir_signatures.append(cache_key)
+            if cache_key not in _FONT_COUNT_CACHE:
+                _FONT_COUNT_CACHE[cache_key] = sum(
+                    1
+                    for path in directory.rglob("*")
+                    if path.is_file() and path.suffix.lower() in _FONT_SUFFIXES
+                )
+            diagnostic["font_file_counts"][str(directory)] = _FONT_COUNT_CACHE[cache_key]
         except OSError as exc:
             diagnostic["warnings"].append(f"无法完整列出字体目录 {directory}: {exc}")
-    if "FONTCONFIG_FILE" in environment or "FONTCONFIG_PATH" in environment:
+    explicit_fontconfig = "FONTCONFIG_FILE" in environment or "FONTCONFIG_PATH" in environment
+    if explicit_fontconfig:
         diagnostic["mode"] = "explicit_configuration_preserved"
         diagnostic["fontconfig_file"] = environment.get("FONTCONFIG_FILE")
         diagnostic["fontconfig_path"] = environment.get("FONTCONFIG_PATH")
@@ -370,7 +394,18 @@ def _render_font_environment(workspace: Path) -> tuple[dict[str, str], dict[str,
     # when available, and explicitly disclose when that diagnostic cannot run.
     command = shutil.which("fc-list")
     probe: dict[str, Any] = {"command": command, "status": "unavailable"}
-    if command:
+    can_cache_probe = (
+        bool(command)
+        and not explicit_fontconfig
+        and len(dir_signatures) == len(directories)
+        and _is_unpatched_function(subprocess.run, "subprocess")
+        and _is_unpatched_function(shutil.which, "shutil")
+        and _is_unpatched_function(_system_font_directories, __name__)
+    )
+    probe_cache_key = (sys.platform, command, tuple(dir_signatures))
+    if can_cache_probe and probe_cache_key in _FONTCONFIG_PROBE_CACHE:
+        probe = deepcopy(_FONTCONFIG_PROBE_CACHE[probe_cache_key])
+    elif command:
         try:
             found = subprocess.run(
                 [command, "--format=%{file}\t%{family}\n", ":charset=4e2d"],
@@ -380,6 +415,8 @@ def _render_font_environment(workspace: Path) -> tuple[dict[str, str], dict[str,
             probe.update(status="discovered" if found.returncode == 0 and rows else "empty" if found.returncode == 0 else "failed",
                          tested_codepoint="U+4E2D", matching_font_faces=len(rows),
                          font_samples=rows[:20], stderr=found.stderr.strip()[:2000])
+            if can_cache_probe and probe["status"] in {"discovered", "empty"}:
+                _FONTCONFIG_PROBE_CACHE[probe_cache_key] = deepcopy(probe)
         except (OSError, subprocess.TimeoutExpired) as exc:
             probe.update(status="failed", error=str(exc))
     diagnostic["fontconfig_probe"] = probe
@@ -399,24 +436,13 @@ def _contains_cjk_text(docx_path: Path) -> bool:
     return False
 
 
-def render_docx_evidence(
-    docx_path: Path,
+def _early_visual_policy_result(
     *,
-    output_dir: Path,
-    visual_policy: str = "allow-structural",
-) -> dict[str, Any]:
-    """Render DOCX to PDF/PNG and return machine-checkable page evidence.
-
-    This gate records valid page files, not that all text is visibly rendered. It
-    does not claim that a human/agent has checked overlap, clipping or typography.
-    """
-    if visual_policy not in VISUAL_POLICIES:
-        raise ValueError(f"unsupported visual_policy: {visual_policy}")
-    docx_path = Path(docx_path).resolve()
-    output_dir = Path(output_dir).resolve()
-    rendering = diagnose_rendering_tools()
-    commands = {name: tool["path"] for name, tool in rendering["tools"].items()}
-    missing = rendering["missing_tools"]
+    visual_policy: str,
+    rendering: dict[str, Any],
+    commands: dict[str, str | None],
+    missing: list[str],
+) -> dict[str, Any] | None:
     if visual_policy == "structural-only":
         return {
             "status": "STRUCTURAL_ONLY",
@@ -437,80 +463,92 @@ def render_docx_evidence(
             "delivery_level": "blocked" if status == "FAIL" else "structural_validation",
             "visual_final_eligible": False,
             "visual_inspection_status": "blocked" if status == "FAIL" else "not_performed",
-            "reason": (
-                "渲染环境不完整；仅可标注为结构验证版，不得冒充视觉终版"
-            ),
+            "reason": "渲染环境不完整；仅可标注为结构验证版，不得冒充视觉终版",
             "commands": commands,
             "rendering": rendering,
             "missing_commands": missing,
             "errors": errors,
             "pages": [],
         }
+    return None
 
-    output_dir.mkdir(parents=True, exist_ok=True)
-    pdf_path = output_dir / f"{docx_path.stem}.pdf"
-    if pdf_path.exists() or list(output_dir.glob(f"{docx_path.stem}-*.png")):
-        raise FileExistsError(f"refusing to overwrite render evidence in: {output_dir}")
-    errors: list[str] = []
-    with tempfile.TemporaryDirectory(prefix="one-contract-lo-") as profile_dir:
-        environment, font_environment = _render_font_environment(Path(profile_dir))
-        if (font_environment["fontconfig_probe"]["status"] == "empty"
-                and sys.platform != "win32" and _contains_cjk_text(docx_path)):
-            errors.append("文档含中文，但当前 Fontconfig 未发现覆盖中文探测字形的字体；请核对字体配置。")
-        command = [
-            str(commands["soffice"]),
-            f"-env:UserInstallation={Path(profile_dir).resolve().as_uri()}",
-            "--headless",
-            "--convert-to",
-            "pdf",
-            "--outdir",
-            str(output_dir),
-            str(docx_path),
-        ]
-        if not errors:
-            try:
-                completed = subprocess.run(
-                    command, env=environment, text=True, capture_output=True, check=False, timeout=60
-                )
-                font_environment["renderer_stderr"] = completed.stderr.strip()[:4000]
-                if completed.returncode != 0 or not pdf_path.is_file() or pdf_path.stat().st_size == 0:
-                    errors.append("LibreOffice 渲染失败: " + (completed.stderr.strip() or completed.stdout.strip() or f"exit={completed.returncode}"))
-            except (OSError, subprocess.TimeoutExpired) as exc:
-                errors.append(f"LibreOffice 渲染失败: {exc}")
+
+def _finalize_pdf_page_evidence(
+    *,
+    docx_path: Path,
+    output_dir: Path,
+    pdf_path: Path,
+    commands: dict[str, str | None],
+    rendering: dict[str, Any],
+    font_environment: dict[str, Any],
+    errors: list[str],
+    pre_rasterized: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     pages_expected = 0
     pdfinfo_output = ""
     if not errors:
-        info = subprocess.run(
-            [str(commands["pdfinfo"]), str(pdf_path)],
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=30,
-        )
-        pdfinfo_output = info.stdout
-        match = re.search(r"^Pages:\s*(\d+)\s*$", info.stdout, re.MULTILINE)
-        if info.returncode != 0 or not match:
-            errors.append("无法读取渲染 PDF 页数")
+        if pre_rasterized is not None:
+            pages_expected = int(pre_rasterized.get("pages", 0))
+            pdfinfo_output = str(pre_rasterized.get("pdfinfo", ""))
+            errors.extend(pre_rasterized.get("errors", []))
+        elif is_macos_pdfkit_tool(rendering, "pdfinfo") and is_macos_pdfkit_tool(rendering, "pdftoppm"):
+            native_res = rasterize_pdfs_macos_pdfkit(
+                str(commands["pdftoppm"]),
+                [(pdf_path, output_dir / docx_path.stem)],
+                dpi=120,
+            )[0]
+            pages_expected = int(native_res.get("pages", 0))
+            pdfinfo_output = str(native_res.get("pdfinfo", ""))
+            errors.extend(native_res.get("errors", []))
         else:
-            pages_expected = int(match.group(1))
-            if pages_expected < 1:
-                errors.append("渲染 PDF 页数为 0")
-    if not errors:
-        images = subprocess.run(
-            [
-                str(commands["pdftoppm"]), "-png", "-r", "120", str(pdf_path),
-                str(output_dir / docx_path.stem),
-            ],
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=60,
-        )
-        if images.returncode != 0:
-            errors.append(
-                "PDF 转 PNG 失败: "
-                + (images.stderr.strip() or images.stdout.strip() or f"exit={images.returncode}")
-            )
+            if is_macos_pdfkit_tool(rendering, "pdfinfo"):
+                info_res = rasterize_pdfs_macos_pdfkit(
+                    str(commands["pdfinfo"]),
+                    [(pdf_path, None)],
+                )[0]
+                pages_expected = int(info_res.get("pages", 0))
+                pdfinfo_output = str(info_res.get("pdfinfo", ""))
+                errors.extend(info_res.get("errors", []))
+            else:
+                info = subprocess.run(
+                    [str(commands["pdfinfo"]), str(pdf_path)],
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                    timeout=30,
+                )
+                pdfinfo_output = info.stdout
+                match = re.search(r"^Pages:\s*(\d+)\s*$", info.stdout, re.MULTILINE)
+                if info.returncode != 0 or not match:
+                    errors.append("无法读取渲染 PDF 页数")
+                else:
+                    pages_expected = int(match.group(1))
+                    if pages_expected < 1:
+                        errors.append("渲染 PDF 页数为 0")
+            if not errors:
+                if is_macos_pdfkit_tool(rendering, "pdftoppm"):
+                    ppm_res = rasterize_pdfs_macos_pdfkit(
+                        str(commands["pdftoppm"]),
+                        [(pdf_path, output_dir / docx_path.stem)],
+                        dpi=120,
+                    )[0]
+                    errors.extend(ppm_res.get("errors", []))
+                else:
+                    images = subprocess.run(
+                        [
+                            str(commands["pdftoppm"]), "-png", "-r", "120", str(pdf_path),
+                            str(output_dir / docx_path.stem),
+                        ],
+                        text=True,
+                        capture_output=True,
+                        check=False,
+                        timeout=60,
+                    )
+                    if images.returncode != 0:
+                        errors.append(
+                            "PDF 转 PNG 失败: "
+                            + (images.stderr.strip() or images.stdout.strip() or f"exit={images.returncode}")
+                        )
     page_paths = sorted(output_dir.glob(f"{docx_path.stem}-*.png"))
     page_evidence: list[dict[str, Any]] = []
     for page in page_paths:
@@ -546,6 +584,209 @@ def render_docx_evidence(
         "pdfinfo": pdfinfo_output,
         "pages": page_evidence,
         "errors": errors,
+    }
+
+
+def render_docx_evidence(
+    docx_path: Path,
+    *,
+    output_dir: Path,
+    visual_policy: str = "allow-structural",
+) -> dict[str, Any]:
+    """Render DOCX to PDF/PNG and return machine-checkable page evidence.
+
+    This gate records valid page files, not that all text is visibly rendered. It
+    does not claim that a human/agent has checked overlap, clipping or typography.
+    """
+    if visual_policy not in VISUAL_POLICIES:
+        raise ValueError(f"unsupported visual_policy: {visual_policy}")
+    docx_path = Path(docx_path).resolve()
+    output_dir = Path(output_dir).resolve()
+    rendering = diagnose_rendering_tools()
+    commands = {name: tool["path"] for name, tool in rendering["tools"].items()}
+    missing = rendering["missing_tools"]
+    early = _early_visual_policy_result(
+        visual_policy=visual_policy,
+        rendering=rendering,
+        commands=commands,
+        missing=missing,
+    )
+    if early is not None:
+        return early
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    pdf_path = output_dir / f"{docx_path.stem}.pdf"
+    if pdf_path.exists() or list(output_dir.glob(f"{docx_path.stem}-*.png")):
+        raise FileExistsError(f"refusing to overwrite render evidence in: {output_dir}")
+    errors: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="one-contract-lo-") as profile_dir:
+        environment, font_environment = _render_font_environment(Path(profile_dir))
+        if (font_environment["fontconfig_probe"]["status"] == "empty"
+                and sys.platform != "win32" and _contains_cjk_text(docx_path)):
+            errors.append("文档含中文，但当前 Fontconfig 未发现覆盖中文探测字形的字体；请核对字体配置。")
+        command = [
+            str(commands["soffice"]),
+            f"-env:UserInstallation={Path(profile_dir).resolve().as_uri()}",
+            "--headless",
+            "--convert-to",
+            "pdf",
+            "--outdir",
+            str(output_dir),
+            str(docx_path),
+        ]
+        if not errors:
+            try:
+                completed = subprocess.run(
+                    command, env=environment, text=True, capture_output=True, check=False, timeout=60
+                )
+                font_environment["renderer_stderr"] = completed.stderr.strip()[:4000]
+                if completed.returncode != 0 or not pdf_path.is_file() or pdf_path.stat().st_size == 0:
+                    errors.append("LibreOffice 渲染失败: " + (completed.stderr.strip() or completed.stdout.strip() or f"exit={completed.returncode}"))
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                errors.append(f"LibreOffice 渲染失败: {exc}")
+    return _finalize_pdf_page_evidence(
+        docx_path=docx_path,
+        output_dir=output_dir,
+        pdf_path=pdf_path,
+        commands=commands,
+        rendering=rendering,
+        font_environment=font_environment,
+        errors=errors,
+    )
+
+
+_DEFAULT_RENDER_DOCX_EVIDENCE = render_docx_evidence
+
+
+def render_docx_evidence_batch(
+    targets: dict[str, tuple[Path, Path]],
+    *,
+    visual_policy: str = "allow-structural",
+) -> dict[str, dict[str, Any]]:
+    """Render multiple DOCX views using a single LibreOffice process & shared font cache."""
+    if visual_policy not in VISUAL_POLICIES:
+        raise ValueError(f"unsupported visual_policy: {visual_policy}")
+    if not targets:
+        return {}
+    rendering = diagnose_rendering_tools()
+    commands = {name: tool["path"] for name, tool in rendering["tools"].items()}
+    missing = rendering["missing_tools"]
+    early = _early_visual_policy_result(
+        visual_policy=visual_policy,
+        rendering=rendering,
+        commands=commands,
+        missing=missing,
+    )
+    if early is not None:
+        return {name: deepcopy(early) for name in targets}
+
+    resolved_targets: dict[str, tuple[Path, Path, Path]] = {}
+    for name, (raw_docx, raw_out) in targets.items():
+        docx_path = Path(raw_docx).resolve()
+        output_dir = Path(raw_out).resolve()
+        output_dir.mkdir(parents=True, exist_ok=True)
+        pdf_path = output_dir / f"{docx_path.stem}.pdf"
+        if pdf_path.exists() or list(output_dir.glob(f"{docx_path.stem}-*.png")):
+            raise FileExistsError(f"refusing to overwrite render evidence in: {output_dir}")
+        resolved_targets[name] = (docx_path, output_dir, pdf_path)
+
+    per_target_errors: dict[str, list[str]] = {name: [] for name in resolved_targets}
+    per_target_font_env: dict[str, dict[str, Any]] = {}
+
+    with tempfile.TemporaryDirectory(prefix="one-contract-lo-batch-") as batch_tmp:
+        batch_root = Path(batch_tmp)
+        profile_dir = batch_root / "profile"
+        stage_dir = batch_root / "stage"
+        batch_pdf_dir = batch_root / "pdfs"
+        profile_dir.mkdir(mode=0o700)
+        stage_dir.mkdir(mode=0o700)
+        batch_pdf_dir.mkdir(mode=0o700)
+
+        environment, shared_font_env = _render_font_environment(profile_dir)
+        staged_entries: list[tuple[str, Path, Path]] = []
+        for idx, (name, (docx_path, _output_dir, pdf_path)) in enumerate(resolved_targets.items()):
+            per_target_font_env[name] = deepcopy(shared_font_env)
+            if (
+                shared_font_env["fontconfig_probe"]["status"] == "empty"
+                and sys.platform != "win32"
+                and _contains_cjk_text(docx_path)
+            ):
+                per_target_errors[name].append(
+                    "文档含中文，但当前 Fontconfig 未发现覆盖中文探测字形的字体；请核对字体配置。"
+                )
+                continue
+            staged_docx = stage_dir / f"{idx:02d}_{name}.docx"
+            shutil.copy2(docx_path, staged_docx)
+            staged_entries.append((name, staged_docx, pdf_path))
+
+        if staged_entries:
+            command = [
+                str(commands["soffice"]),
+                f"-env:UserInstallation={profile_dir.resolve().as_uri()}",
+                "--headless",
+                "--convert-to",
+                "pdf",
+                "--outdir",
+                str(batch_pdf_dir),
+                *[str(staged) for _, staged, _ in staged_entries],
+            ]
+            try:
+                completed = subprocess.run(
+                    command,
+                    env=environment,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                    timeout=max(60, 45 * len(staged_entries)),
+                )
+                stderr_snippet = completed.stderr.strip()[:4000]
+                for name, staged_docx, dest_pdf in staged_entries:
+                    per_target_font_env[name]["renderer_stderr"] = stderr_snippet
+                    generated_pdf = batch_pdf_dir / f"{staged_docx.stem}.pdf"
+                    if completed.returncode == 0 and generated_pdf.is_file() and generated_pdf.stat().st_size > 0:
+                        shutil.move(str(generated_pdf), str(dest_pdf))
+                    else:
+                        per_target_errors[name].append(
+                            "LibreOffice 渲染失败: "
+                            + (
+                                completed.stderr.strip()
+                                or completed.stdout.strip()
+                                or f"exit={completed.returncode}"
+                            )
+                        )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                for name, _, _ in staged_entries:
+                    per_target_errors[name].append(f"LibreOffice 渲染失败: {exc}")
+
+    pre_rasterized_map: dict[str, dict[str, Any]] = {}
+    if is_macos_pdfkit_tool(rendering, "pdfinfo") and is_macos_pdfkit_tool(rendering, "pdftoppm"):
+        native_names: list[str] = []
+        native_jobs: list[tuple[Path, Path | None]] = []
+        for name, (docx_path, output_dir, pdf_path) in resolved_targets.items():
+            if not per_target_errors[name]:
+                native_names.append(name)
+                native_jobs.append((pdf_path, output_dir / docx_path.stem))
+        if native_jobs:
+            batch_native = rasterize_pdfs_macos_pdfkit(
+                str(commands["pdftoppm"]),
+                native_jobs,
+                dpi=120,
+                timeout=max(90, 45 * len(native_jobs)),
+            )
+            pre_rasterized_map = dict(zip(native_names, batch_native))
+
+    return {
+        name: _finalize_pdf_page_evidence(
+            docx_path=docx_path,
+            output_dir=output_dir,
+            pdf_path=pdf_path,
+            commands=commands,
+            rendering=rendering,
+            font_environment=per_target_font_env[name],
+            errors=per_target_errors[name],
+            pre_rasterized=pre_rasterized_map.get(name),
+        )
+        for name, (docx_path, output_dir, pdf_path) in resolved_targets.items()
     }
 
 
@@ -604,14 +845,24 @@ def run_quality_gate(
         compatibility["python-docx"] = f"FAIL: {exc}"
         errors.append(f"python-docx 兼容性检查失败: {exc}")
 
-    visual_validation = {
-        name: render_docx_evidence(
-            path,
-            output_dir=output_dir / "render" / name,
-            visual_policy=visual_policy,
-        )
+    render_targets = {
+        name: (path, output_dir / "render" / name)
         for name, path in (("reviewed", reviewed_docx), ("accepted", accepted), ("rejected", rejected))
     }
+    if render_docx_evidence is _DEFAULT_RENDER_DOCX_EVIDENCE:
+        visual_validation = render_docx_evidence_batch(
+            render_targets,
+            visual_policy=visual_policy,
+        )
+    else:
+        visual_validation = {
+            name: render_docx_evidence(
+                path,
+                output_dir=target_out,
+                visual_policy=visual_policy,
+            )
+            for name, (path, target_out) in render_targets.items()
+        }
     errors.extend(
         f"{name} visual: {error}"
         for name, validation in visual_validation.items()
@@ -627,6 +878,20 @@ def run_quality_gate(
             else "rendered_evidence_ready"
         )
     )
+
+    delta_visual_review: dict[str, Any] | None = None
+    reviewed_visual = visual_validation.get("reviewed", {})
+    rejected_visual = visual_validation.get("rejected", {})
+    if reviewed_visual.get("status") == "PASS" and rejected_visual.get("status") == "PASS":
+        rev_pages = [Path(item["path"]) for item in reviewed_visual.get("pages", []) if item.get("path")]
+        base_pages = [Path(item["path"]) for item in rejected_visual.get("pages", []) if item.get("path")]
+        if rev_pages:
+            delta_visual_review = build_delta_contact_sheets(
+                rev_pages,
+                base_pages,
+                output_dir / "render" / "delta-contact-sheets",
+                grid=(2, 2),
+            )
 
     report = {
         "schema_version": 1,
@@ -645,6 +910,7 @@ def run_quality_gate(
         "compatibility": compatibility,
         "visual_policy": visual_policy,
         "visual_validation": visual_validation,
+        "delta_visual_review": delta_visual_review,
         "delivery_level": delivery_level,
         "visual_final_eligible": False,
         "visual_inspection_status": (

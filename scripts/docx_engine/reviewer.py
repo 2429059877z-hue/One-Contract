@@ -127,24 +127,7 @@ class ContractReviewer:
             node = reviewer.find_text("甲方应承担")
             node = reviewer.find_text("金额", tag="w:r")
         """
-        try:
-            return self.find_node(tag=tag, contains=text, occurrence=occurrence)
-        except ValueError:
-            if tag != "w:p":
-                raise
-            matches = self._locate_text_occurrences_in_paragraphs(text)
-            if not matches:
-                raise
-            if occurrence is None and len(matches) != 1:
-                raise ValueError(
-                    "Multiple normalized paragraph matches found. Add occurrence or selector."
-                )
-            index = 1 if occurrence is None else int(occurrence)
-            if index < 1 or index > len(matches):
-                raise ValueError(
-                    f"Occurrence {index} out of range. Found {len(matches)} normalized matches."
-                )
-            return matches[index - 1]["paragraph"]
+        return self.find_node(tag=tag, contains=text, occurrence=occurrence)
 
     def find_node(
         self,
@@ -525,6 +508,18 @@ class ContractReviewer:
             raise ValueError("目标包含不可扁平重写的行内结构 " + ", ".join(found)
                              + "；请先结构化处理并核对原文，或仅添加批注。")
 
+    def _assert_splittable_text_run(self, run_node):
+        """Assert that a targeted <w:r> only contains rPr, w:t and lossless <w:br/>."""
+        protected = {"w:cr", "w:noBreakHyphen", "w:softHyphen", "w:tab",
+                     "w:drawing", "w:object", "w:pict", "w:fldChar", "w:instrText"}
+        found = sorted(tag for tag in protected if run_node.getElementsByTagName(tag))
+        if found:
+            raise ValueError("目标包含不可扁平重写的行内结构 " + ", ".join(found)
+                             + "；请先结构化处理并核对原文，或仅添加批注。")
+        for child in run_node.childNodes:
+            if child.nodeType == child.ELEMENT_NODE and child.tagName not in {"w:rPr", "w:t", "w:br"}:
+                raise ValueError(f"目标包含不可直接切片的行内元素 {child.tagName}；请先结构化处理或仅添加批注。")
+
     def _has_tracked_changes(self, node):
         revision_tags = {"w:ins", "w:del", "w:moveFrom", "w:moveTo"}
         if getattr(node, "tagName", "") in revision_tags:
@@ -865,6 +860,12 @@ class ContractReviewer:
                 container[0] = None
                 return
             if tag == "w:r":
+                if not self._get_accepted_text(node) and all(
+                    child.nodeType != child.ELEMENT_NODE
+                    or child.tagName in {"w:rPr", "w:commentReference", "w:annotationRef"}
+                    for child in node.childNodes
+                ):
+                    return
                 for child in node.childNodes:
                     if (
                         child.nodeType == child.ELEMENT_NODE
@@ -1274,11 +1275,11 @@ class ContractReviewer:
         new_text,
         comment_text=None,
     ):
-        self._assert_plain_rewrite(run_node)
+        self._assert_splittable_text_run(run_node)
         if self._has_tracked_changes(run_node):
             raise ValueError("run already contains tracked changes")
 
-        run_text = self._get_document_text(run_node)
+        run_text = self._get_accepted_text(run_node)
         start = run_text.find(old_text)
         if start < 0:
             raise ValueError("target text not found inside run")
@@ -1292,6 +1293,7 @@ class ContractReviewer:
             ),
             template_run=run_node,
         )
+        self.doc["word/document.xml"]._parse_fragment(replacement_xml)
         nodes = self.doc["word/document.xml"].replace_node(run_node, replacement_xml)
         anchor = self._find_first_change_node(nodes)
         if comment_text and anchor is not None:
@@ -1300,6 +1302,212 @@ class ContractReviewer:
             "deleted": anchor,
             "inserted": nodes,
             "fallback": "run_fragment",
+        }
+
+    def _index_paragraph_direct_segments(self, paragraph_node):
+        """Build a ParagraphOffsetIndex mapping accepted-view [start, end) to direct child nodes."""
+        segments = []
+        cursor = 0
+        for child in paragraph_node.childNodes:
+            if child.nodeType != child.ELEMENT_NODE:
+                continue
+            text = self._get_accepted_text(child)
+            seg_start = cursor
+            seg_end = cursor + len(text)
+            cursor = seg_end
+            segments.append({
+                "node": child,
+                "tag": child.tagName,
+                "start": seg_start,
+                "end": seg_end,
+                "text": text,
+            })
+        return segments, cursor
+
+    def _replace_via_paragraph_run_index(self, match, new_text, comment_text=None):
+        """In-place Run-Offset slicer: edits only the intersected <w:r> nodes.
+
+        Preserves distinct run formatting (w:rPr), existing commentRangeStart/End
+        positions, untouched inline fields/breaks/drawings elsewhere in the
+        paragraph, and earlier non-overlapping revisions/comments in the same paragraph.
+        """
+        paragraph = match["paragraph"]
+        had_revisions = self._has_tracked_changes(paragraph)
+        fallback_label = "nested_span" if had_revisions else "paragraph_fragment"
+        paragraph_text = match["paragraph_text"]
+        start, end = match["start"], match["end"]
+        segments, total_len = self._index_paragraph_direct_segments(paragraph)
+        if total_len != len(paragraph_text):
+            raise _NestedEditNotApplicable()
+
+        # If [start, end) overlaps any non-<w:r> text-bearing element (e.g. <w:ins>),
+        # delegate to the dedicated nested-revision engine.
+        span_overlaps = [
+            seg for seg in segments
+            if seg["end"] > start and seg["start"] < end
+        ]
+        if not span_overlaps or any(seg["tag"] != "w:r" for seg in span_overlaps):
+            return self._replace_with_nested_edits(
+                match, new_text, comment_text=comment_text
+            )
+
+        raw_ops = self._build_revision_segments(paragraph_text[start:end], new_text)
+        mut_start, mut_end = start, end
+        core_ops = list(raw_ops)
+        while core_ops and core_ops[0][0] == "equal":
+            mut_start += len(core_ops.pop(0)[1])
+        while core_ops and core_ops[-1][0] == "equal":
+            mut_end -= len(core_ops.pop()[1])
+
+        editor = self.doc["word/document.xml"]
+
+        # Case 1: Identity edit (no visible text diff)
+        if not core_ops:
+            anchor = span_overlaps[0]["node"]
+            if comment_text and anchor is not None:
+                self.add_comment(anchor, comment_text)
+            return {
+                "deleted": None,
+                "inserted": [anchor] if anchor is not None else [],
+                "fallback": fallback_label,
+            }
+
+        # Case 2: Pure insertion (mut_start == mut_end, e.g. pure append/prepend/mid-insert)
+        if mut_start == mut_end:
+            ins_text = "".join(txt for kind, txt in core_ops if kind == "insert")
+            # Prefer a run ending at mut_start (for suffix append), else containing mut_start
+            target_seg = next(
+                (seg for seg in span_overlaps if seg["start"] < seg["end"] == mut_start),
+                None,
+            ) or next(
+                (seg for seg in span_overlaps if seg["start"] <= mut_start < seg["end"]),
+                span_overlaps[-1],
+            )
+            run = target_seg["node"]
+            r_start, r_end, r_txt = target_seg["start"], target_seg["end"], target_seg["text"]
+            ins_xml = f"<w:ins>{self._build_run_xml(ins_text, run)}</w:ins>"
+            editor._parse_fragment(ins_xml)
+
+            if mut_start == r_end:
+                # Advance past closing commentRangeEnd / CommentReference runs anchored at this exact offset
+                insert_anchor = run
+                idx = segments.index(target_seg) + 1
+                while idx < len(segments) and segments[idx]["start"] == segments[idx]["end"] == mut_start:
+                    nxt = segments[idx]["node"]
+                    if nxt.tagName in {"w:commentRangeEnd", "w:bookmarkEnd"} or (
+                        nxt.tagName == "w:r"
+                        and not segments[idx]["text"]
+                        and nxt.getElementsByTagName("w:commentReference")
+                    ):
+                        insert_anchor = nxt
+                        idx += 1
+                    else:
+                        break
+                nodes = editor.insert_after(insert_anchor, ins_xml)
+            elif mut_start == r_start:
+                self._assert_splittable_text_run(run)
+                combined_xml = ins_xml + run.toxml()
+                editor._parse_fragment(combined_xml)
+                nodes = editor.replace_node(run, combined_xml)
+            else:
+                self._assert_splittable_text_run(run)
+                local = mut_start - r_start
+                combined_xml = (
+                    self._build_run_xml(r_txt[:local], run)
+                    + ins_xml
+                    + self._build_run_xml(r_txt[local:], run)
+                )
+                editor._parse_fragment(combined_xml)
+                nodes = editor.replace_node(run, combined_xml)
+
+            anchor = self._find_first_change_node(nodes)
+            if comment_text and anchor is not None:
+                self.add_comment(anchor, comment_text)
+            return {
+                "deleted": None,
+                "inserted": nodes,
+                "fallback": fallback_label,
+            }
+
+        # Case 3: General slice [mut_start, mut_end) across 1..M plain <w:r> runs
+        affected = [
+            seg for seg in segments
+            if seg["end"] > mut_start and seg["start"] < mut_end
+        ]
+        if not affected or any(seg["tag"] != "w:r" for seg in affected):
+            return self._replace_with_nested_edits(
+                match, new_text, comment_text=comment_text
+            )
+        for seg in affected:
+            self._assert_splittable_text_run(seg["node"])
+
+        # Map core_ops to source intervals and point-insertions
+        positioned_ops = []
+        src_cursor = mut_start
+        for kind, txt in core_ops:
+            if kind in {"delete", "equal"}:
+                positioned_ops.append((kind, src_cursor, src_cursor + len(txt), txt))
+                src_cursor += len(txt)
+            elif kind == "insert":
+                positioned_ops.append(("insert", src_cursor, src_cursor, txt))
+        if src_cursor != mut_end:
+            raise AssertionError("revision segment source length mismatch")
+
+        plans = []
+        for idx, seg in enumerate(affected):
+            run = seg["node"]
+            r_start, r_end, r_txt = seg["start"], seg["end"], seg["text"]
+            parts = []
+
+            if idx == 0 and r_start < mut_start:
+                parts.append(self._build_run_xml(r_txt[: mut_start - r_start], run))
+
+            for op_idx, (kind, op_start, op_end, op_txt) in enumerate(positioned_ops):
+                if kind == "insert":
+                    # Leading insert at mut_start goes on the first affected run;
+                    # inserts after a delete/equal go on the run where that span ended.
+                    if op_start == mut_start and op_idx == 0 and idx == 0:
+                        parts.append(f"<w:ins>{self._build_run_xml(op_txt, run)}</w:ins>")
+                    elif op_idx > 0:
+                        prev_end = positioned_ops[op_idx - 1][2]
+                        if prev_end == op_start and r_start < prev_end <= r_end:
+                            parts.append(f"<w:ins>{self._build_run_xml(op_txt, run)}</w:ins>")
+                    continue
+
+                ov_start = max(op_start, r_start)
+                ov_end = min(op_end, r_end)
+                if ov_start >= ov_end:
+                    continue
+                sub = r_txt[ov_start - r_start : ov_end - r_start]
+                if kind == "equal":
+                    parts.append(self._build_run_xml(sub, run))
+                elif kind == "delete":
+                    parts.append(
+                        f"<w:del>{self._build_run_xml(sub, run, deleted=True)}</w:del>"
+                    )
+
+            if idx == len(affected) - 1 and mut_end < r_end:
+                parts.append(self._build_run_xml(r_txt[mut_end - r_start :], run))
+
+            fragment_xml = "".join(parts)
+            editor._parse_fragment(fragment_xml)
+            plans.append((run, fragment_xml))
+
+        all_nodes = []
+        first_anchor = None
+        for run, fragment_xml in plans:
+            nodes = editor.replace_node(run, fragment_xml)
+            if first_anchor is None:
+                first_anchor = self._find_first_change_node(nodes)
+            all_nodes.extend(nodes)
+
+        if comment_text and first_anchor is not None:
+            self.add_comment(first_anchor, comment_text)
+
+        return {
+            "deleted": first_anchor,
+            "inserted": all_nodes,
+            "fallback": fallback_label,
         }
 
     def _locate_text_occurrences_in_paragraphs(self, text):
@@ -1418,45 +1626,15 @@ class ContractReviewer:
             )
 
         match = matches[index - 1]
-        paragraph = match["paragraph"]
-        self._assert_plain_rewrite(paragraph)
-        if self._has_tracked_changes(paragraph):
-            try:
-                return self._replace_with_nested_edits(
-                    match, new_text, comment_text=comment_text
-                )
-            except _NestedEditNotApplicable:
-                raise ValueError(
-                    "目标段落含修订，可能来自本轮第一次改写；同一段落的多处修改须合并为一次。"
-                    "若确属输入稿的历史修订，可先 accept-existing 固定基线；也可仅添加批注。"
-                ) from None
-
-        paragraph_text = match["paragraph_text"]
-        start = match["start"]
-        end = match["end"]
-        # Match normalization locates the span; the deletion must retain the
-        # exact source slice, including NBSP and repeated spaces.
-        revision_segments = self._build_revision_segments(paragraph_text[start:end], new_text)
-        template_run = self._get_first_text_run(paragraph)
-        replacement_xml = self._build_fragment_paragraph_xml(
-            paragraph,
-            segments=self._surround_revision_segments(
-                revision_segments,
-                before_text=paragraph_text[:start],
-                after_text=paragraph_text[end:],
-            ),
-            template_run=template_run,
-        )
-        nodes = self.doc["word/document.xml"].replace_node(paragraph, replacement_xml)
-        anchor = self._find_first_change_node(nodes)
-        if comment_text and anchor is not None:
-            self.add_comment(anchor, comment_text)
-
-        return {
-            "deleted": anchor,
-            "inserted": nodes,
-            "fallback": "paragraph_fragment",
-        }
+        try:
+            return self._replace_via_paragraph_run_index(
+                match, new_text, comment_text=comment_text
+            )
+        except _NestedEditNotApplicable:
+            raise ValueError(
+                "目标段落含修订，可能来自本轮第一次改写；同一段落的多处修改须合并为一次。"
+                "若确属输入稿的历史修订，可先 accept-existing 固定基线；也可仅添加批注。"
+            ) from None
 
     def replace_text(
         self,

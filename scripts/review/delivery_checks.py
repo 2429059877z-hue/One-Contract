@@ -15,7 +15,7 @@ from zipfile import ZipFile
 W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 NS = {'w': W}
 STORY = re.compile(r'^word/(document|header\d+|footer\d+|footnotes|endnotes)\.xml$')
-INTERNAL = re.compile(r'\b(?:type-|mod-|prd-|trg-)[A-Za-z0-9_-]+|\bEC-\d{2}\b')
+INTERNAL = re.compile(r'\b(?:type-|mod-|trait-|prd-|trg-)[A-Za-z0-9_-]+|\bEC-\d{2}\b')
 REFERENCE = re.compile(r'第\s*([0-9]+(?:[.．][0-9]+)*|[一二三四五六七八九十百千〇零]+)\s*条')
 NUMERIC_FILL = re.compile(r'【待填\s*[:：]\s*\d+\s*】')
 
@@ -215,6 +215,63 @@ def _text_leaves(value, path):
             yield from _text_leaves(item, f'{path}[{index}]')
 
 
+def _is_contiguous_new_clause(norm_ref: str, known_refs: set[str]) -> bool:
+    """True when norm_ref continues an existing chapter/sibling in known_refs (prevents out-of-thin-air jumps like 1 -> 9.7)."""
+    if norm_ref in known_refs:
+        return True
+    if '.' in norm_ref:
+        parent, tail = norm_ref.rsplit('.', 1)
+        if parent in known_refs or any(r.startswith(parent + '.') for r in known_refs):
+            return True
+        if tail.isdigit() and int(tail) > 1 and f"{parent}.{int(tail) - 1}" in known_refs:
+            return True
+        return False
+    if norm_ref.isdigit() and int(norm_ref) > 1:
+        prev = str(int(norm_ref) - 1)
+        return prev in known_refs or any(r.startswith(prev + '.') for r in known_refs)
+    return False
+
+
+def _plan_inserted_clause_refs(plan, statuses=None, *, base_refs=None):
+    """Collect clause numbers defined at the heading of newly inserted paragraphs (B-04 / E-06)."""
+    inserted_refs = set()
+    working_known = set(base_refs) if base_refs is not None else None
+    unapplied = {'failed', 'directed_blocked', 'skipped', 'report_only'}
+    for finding in get_findings(plan):
+        if not isinstance(finding, dict):
+            continue
+        if statuses is not None:
+            status_entry = statuses.get(finding.get('id'))
+            if isinstance(status_entry, dict) and status_entry.get('status') in unapplied:
+                continue
+        raw_action = str(finding.get('action') or '').strip().lower()
+        insert_body = finding.get('insert_text')
+        if not insert_body and raw_action in {'insert', '插入', '新增'}:
+            insert_body = finding.get('replacement_text')
+        if not insert_body:
+            continue
+        for line in str(insert_body).splitlines():
+            candidates = []
+            head_ref = re.match(
+                r'^\s*第\s*([〇零一二三四五六七八九十百千\d]+(?:[.．]\d+)*)\s*[条章节款项]',
+                line,
+            )
+            if head_ref:
+                candidates.append(_normalize_number(head_ref.group(1)))
+            lead_num = re.match(
+                r'^\s*(\d+(?:[.．]\d+)*)(?![\d.．])(?:[、．.\[【（(]|\s|(?=[\u4e00-\u9fff]))',
+                line,
+            )
+            if lead_num:
+                candidates.append(_normalize_number(lead_num.group(1)))
+            for cand in candidates:
+                if working_known is None or _is_contiguous_new_clause(cand, working_known):
+                    inserted_refs.add(cand)
+                    if working_known is not None:
+                        working_known.add(cand)
+    return inserted_refs
+
+
 def report_reference_diagnostics(plan, source_view, *, report_text=None):
     """Scan every summary leaf; optionally check the actual rendered report.
 
@@ -222,20 +279,7 @@ def report_reference_diagnostics(plan, source_view, *, report_text=None):
     Keep the guard conservative and offer a concrete unnumbered rewrite.
     """
     refs, labels = source_clause_references(source_view)
-    # B-04：本 plan insert 新增的条款号并入可用引用——属合法新增，不是原文已有，
-    # 不应误报 UNKNOWN_REPORT_CLAUSE。仅取 insert_text 首行的条号/ leading 编号。
-    for finding in get_findings(plan):
-        if not isinstance(finding, dict):
-            continue
-        insert_text = finding.get("insert_text")
-        if not insert_text:
-            continue
-        first_line = str(insert_text).split("\n")[0]
-        for m in REFERENCE.finditer(first_line):
-            refs.add(_normalize_number(m.group(1)))
-        lead = re.match(r"^\s*(\d+(?:[.．]\d+)+)", first_line)
-        if lead:
-            refs.add(_normalize_number(lead.group(1)))
+    refs |= _plan_inserted_clause_refs(plan)
     diagnostics = []
     values = list(_text_leaves(plan.get('summary', {}), 'summary'))
     if report_text is not None:
@@ -286,6 +330,7 @@ def check_delivery(source, reviewed, plan, *, execution=None, report=None, basel
     if not matches:
         errors.append('ACCEPTED_TEXT_MISMATCH')
     source_refs, available_refs = source_clause_references(before)
+    source_refs |= _plan_inserted_clause_refs(plan, statuses=statuses, base_refs=source_refs)
     ids=[f.get('id','') for f in findings]
     # Validate emitted text, including actual comments/replies. Blocked proposals
     # and unused replacement fields are not part of the delivery artifact.

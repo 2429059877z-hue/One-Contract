@@ -300,7 +300,7 @@ scripts/
 ./start.sh --data-dir "/独立的客户规则目录" --idle-timeout-seconds 3600
 ```
 
-该命令启动本机服务并打开浏览器。日常操作使用“规则总览、试运行、客户规则、公共规则建议、合同任务、工作区”六个中文页面。未完成填写进度、合同原件及交付文件和客户档案都保存在外部数据目录；请勿将该目录放入 Skill 或公开仓库。字段、审核测试与合同交付流程见 `references/studio-user-guide.md`。Windows 入口为根目录 `start.cmd`/`start.ps1`，固定运行环境组装和未完成验收项见 `references/studio-windows.md`。
+该命令启动本机服务并打开浏览器。日常操作使用“规则总览、试运行、客户规则、公共规则建议、合同任务、工作区”六个中文页面。未完成填写进度、合同原件及交付文件和客户档案都保存在外部数据目录；请勿将该目录放入 Skill 或公开仓库。字段、审核测试与合同交付流程见配套技能 `../one-contract-studio/references/studio-user-guide.md`。Windows 入口为根目录 `start.cmd`/`start.ps1`，固定运行环境组装和未完成验收项见 `../one-contract-studio/references/studio-windows.md`。
 
 开发、无浏览器或自检入口：
 

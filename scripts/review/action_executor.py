@@ -270,12 +270,18 @@ def build_comment_text(finding: dict[str, Any]) -> str:
     clause = str(finding.get("clause") or finding.get("clause_position") or "").strip()
     if clause:
         lines.append(f"【条款位置】{clause}")
-    lines.append(
-        f"【说明】{str(finding.get('risk') or finding.get('description') or '未提及/待补充').strip()}"
-    )
-    lines.append(
-        f"【修改建议】{str(finding.get('suggestion') or finding.get('fix') or '未提及/待补充').strip()}"
-    )
+    description_text = str(finding.get("risk") or finding.get("description") or "").strip()
+    if description_text:
+        lines.append(f"【说明】{description_text}")
+    suggestion_text = str(finding.get("suggestion") or finding.get("fix") or "").strip()
+    if suggestion_text:
+        lines.append(f"【修改建议】{suggestion_text}")
+    elif not (
+        finding.get("replacement_text") is not None
+        or finding.get("insert_text") is not None
+        or str(finding.get("recommended_text") or "").strip()
+    ):
+        lines.append("【修改建议】请结合交易实际确认处理方案")
     basis_value = (
         finding.get("legal_basis")
         or finding.get("basis")

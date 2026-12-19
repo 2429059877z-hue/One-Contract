@@ -43,6 +43,9 @@ def diagnose_rendering_tools():
                         break
                 except OSError:
                     continue
+        elif not found and name in ("pdfinfo", "pdftoppm") and sys.platform == "darwin":
+            if swift_path := shutil.which("swift"):
+                found, source = swift_path, "macos_pdfkit"
         tools[name] = {"path": os.path.abspath(found) if found else None, "source": source}
     missing = [name for name, tool in tools.items() if not tool["path"]]
     remediation = []

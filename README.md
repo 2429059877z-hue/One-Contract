@@ -4,9 +4,9 @@
 
 > 目标不是堆叠规则命中或风险报告，而是交付可接受、可拒绝、可回滚、可验证的合同修改。
 
-> 当前维护版本：**3.4-preview**（2026-11-24 启动，未发布）。在 3.3-preview 的规则图谱、AI 整理与 Studio 核对、客户规则全文适用性判断、真实修订批注与交付检查基础上，本轮聚焦审查工作流的机制性改进。最新公开发布仍为 **3.3-preview**（2026-10-21），安装请使用下方发布页链接。完整变更与升级要求见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前公开发布版本：**3.5**（2026-12-20）。在三层规则图谱、客户规则全文适用性判断、真实 OOXML 修订批注与独立双视图质量门基础上，3.5 完成**编译态极速工作流**与**三代核心架构升级**：拆分配套治理技能 `one-contract-studio`、三份全局规则声明式无损编译（必读前置文本缩减 79.2%）、单命令确定性预处理与 `Slim Plan` 编译器、原位 Run 切片保格式修订、单进程批量渲染与 macOS 原生 `PDFKit` 转图兜底、变更页 `2×2` 视觉联络表、跨大类正交特征包（Trait Mixins）以及本地法条核验锁表。完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
-> 本预览版包含完整规则导航与编辑、填写进度、真实场景测试、合同任务与交付验收。Windows 适配已提供代码及离线组装工具，原生 Windows、Word/WPS 与最终生产验收仍待完成；发布预览版不等于这些验收已经通过。
+> Windows 适配已提供代码及离线组装工具，原生 Windows、Word/WPS 与最终生产验收仍待完成；对外交付前保留律师终审。
 
 ## 适合谁用
 
@@ -47,9 +47,9 @@ AI：我会先确认审查立场和口径，再按交易结构、合同形式、
 
 ## 安装方式
 
-1. 打开 [One-Contract 的 3.3-preview 发布页](https://github.com/2429059877z-hue/One-Contract/releases/tag/v3.3-preview)（当前最新公开发布；3.4-preview 尚未发布）。
-2. 下载 [Skill 安装包](https://github.com/2429059877z-hue/One-Contract/releases/download/v3.3-preview/one-contract-3.3-preview.zip)。Windows 工作台用户可同时下载 [Windows x64 运行包](https://github.com/2429059877z-hue/One-Contract/releases/download/v3.3-preview/one-contract-studio-3.3-preview-windows-x64.zip)。
-3. 解压后将 `one-contract/` 文件夹放入你的 skill 目录。
+1. 打开 [One-Contract 的 3.5 发布页](https://github.com/2429059877z-hue/One-Contract/releases/tag/v3.5)。
+2. 下载核心审查技能包 [one-contract-3.5.zip](https://github.com/2429059877z-hue/One-Contract/releases/download/v3.5/one-contract-3.5.zip)；如需维护规则工作台与资产治理台账，可一并下载配套技能包 [one-contract-studio-3.5.zip](https://github.com/2429059877z-hue/One-Contract/releases/download/v3.5/one-contract-studio-3.5.zip)（Windows 离线工作台组装包仍可参考 [v3.3-preview 发布页](https://github.com/2429059877z-hue/One-Contract/releases/tag/v3.3-preview)）。
+3. 解压后将 `one-contract/`（及可选的 `one-contract-studio/`）文件夹放入你的 skill 目录。
 4. 在支持 `SKILL.md` 的 Agent / Claude 环境中启用该 skill。
 5. 如需生成 Word 批注、修订或报告，安装脚本依赖：
 
@@ -61,7 +61,7 @@ pip install -r scripts/requirements.txt
 
 ### 本地合同规则工作台
 
-本开发树中的中文规则工作台提供“规则总览、试运行、客户规则、公共规则建议、合同任务、工作区”六个页面。规则总览包含全部 220 个类型，未启用与尚无专项内容的类型也可定位；共享模块可以从多个位置进入。日常操作无需手写内部编号。完整操作流程见 [Studio 操作说明](references/studio-user-guide.md)。
+本开发树中的中文规则工作台提供“规则总览、试运行、客户规则、公共规则建议、合同任务、工作区”六个页面。规则总览包含全部 220 个类型，未启用与尚无专项内容的类型也可定位；共享模块可以从多个位置进入。日常操作无需手写内部编号。完整操作流程见配套技能包 [Studio 操作说明](one-contract-studio/references/studio-user-guide.md)。
 
 ```bash
 ./start.sh --data-dir "/请改为/存放客户规则的独立目录" --idle-timeout-seconds 3600
@@ -71,7 +71,7 @@ pip install -r scripts/requirements.txt
 
 当前支持范围以 macOS 技术验证为基础；Windows/Linux、律师 UAT 签署和独立多轮稳定性验收尚未完成。生成文档的视觉终版仍需实际渲染与逐页复核。
 
-Windows x64 运行包已包含固定 Python 与脚本依赖，完整解压后双击包根目录的 `Start-Studio.cmd`。仅下载 Skill 源码的用户可使用 `start.cmd`，并按 [Windows 组装及验收说明](references/studio-windows.md) 准备依赖。LibreOffice、Poppler 和合同所用字体另行安装；组装成功不等于生产验收通过。
+Windows x64 运行包已包含固定 Python 与脚本依赖，完整解压后双击包根目录的 `Start-Studio.cmd`。仅下载 Skill 源码的用户可使用 `start.cmd`，并按配套技能包 [Windows 组装及验收说明](one-contract-studio/references/studio-windows.md) 准备依赖。LibreOffice、Poppler 和合同所用字体另行安装；组装成功不等于生产验收通过。
 
 ## 可以怎么用
 
@@ -117,16 +117,18 @@ Agent 负责识别风险、形成审查计划和推荐措辞；脚本负责在 D
 
 ## 关键文件
 
-- [SKILL.md](./SKILL.md)：执行入口和合同审查规则
-- [references/review-doctrine.md](./references/review-doctrine.md)：原则型审查方法
+- [SKILL.md](./SKILL.md)：编译态极速审查执行入口
+- [references/review-doctrine.md](./references/review-doctrine.md)：编译态原则型审查规范（四类硬边界、七大联动组、五标准验收）
+- [references/redline-comment-policy.md](./references/redline-comment-policy.md)：编译态证据四态分流、填数三条线与批注修订策略
+- [references/common-clause-doctrine.md](./references/common-clause-doctrine.md)：编译态通用条款口径与十四项标准落笔补缺库
+- [assets/knowledge_v2/domain_principle_catalog.json](./assets/knowledge_v2/domain_principle_catalog.json)：十大类第二层原则卡目录
+- [assets/knowledge_v2/trait_catalog.json](./assets/knowledge_v2/trait_catalog.json)：跨大类正交特征包目录（AIGC、个保、政企/中小企业账期、驻场资产、定制 IP 与开源传染）
+- [assets/knowledge_v2/verified_statutes_lock.json](./assets/knowledge_v2/verified_statutes_lock.json)：高频商事法条本地核验锁表与废止/越界阻断规则
 - [references/enterprise-taxonomy-v2.md](./references/enterprise-taxonomy-v2.md)：v2 合同分类与稳定编码
 - [references/modular-knowledge-routing.md](./references/modular-knowledge-routing.md)：正式原则卡与条款模块路由
-- [references/domain-layer-status.md](./references/domain-layer-status.md)：第二层十大类逐类覆盖、成熟度、核验缺口与批准状态
-- [assets/knowledge_v2/domain_principle_catalog.json](./assets/knowledge_v2/domain_principle_catalog.json)：十大类第二层原则卡目录
-- [references/common-clause-doctrine.md](./references/common-clause-doctrine.md)：跨类型通用条款原则
-- [references/redline-comment-policy.md](./references/redline-comment-policy.md)：证据状态、批注与修订策略
-- [references/ooxml-quality-gates.md](./references/ooxml-quality-gates.md)：最终 DOCX 质量门
+- [references/ooxml-quality-gates.md](./references/ooxml-quality-gates.md)：最终 DOCX 质量门与变更画面联络表核验
 - [references/employment-termination-doctrine.md](./references/employment-termination-doctrine.md)：协商解除劳动合同专项原则
+- [one-contract-studio/SKILL.md](./one-contract-studio/SKILL.md)：配套规则工作台运维与资产治理子技能入口
 - [scripts/README.md](./scripts/README.md)：DOCX 自动化脚本说明
 
 ## 许可证

@@ -262,10 +262,12 @@ def _runs_xml(parts: Iterable[dict[str, object]]) -> str:
 
 
 def _split_label_value(text: str) -> tuple[str | None, str]:
+    first_line, *rest = text.split("\n", 1)
     for separator in ("：", ":"):
-        if separator in text:
-            label, value = text.split(separator, 1)
-            return f"{label}{separator}", value.lstrip()
+        if separator in first_line:
+            label, head_value = first_line.split(separator, 1)
+            tail = f"\n{rest[0]}" if rest else ""
+            return f"{label}{separator}", (head_value + tail).lstrip()
     return None, text
 
 
@@ -490,7 +492,10 @@ def _table_cell_xml(
 ) -> str:
     grid_span_xml = f'<w:gridSpan w:val="{grid_span}"/>' if grid_span else ""
     shd_xml = f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>' if fill else ""
-    paragraph_xml = _table_paragraph_xml(text, role=role, fill=fill)
+    cell_lines = text.splitlines() or [""]
+    paragraph_xml = "".join(
+        _table_paragraph_xml(line, role=role, fill=fill) for line in cell_lines
+    )
     return (
         "<w:tc>"
         "<w:tcPr>"
@@ -570,8 +575,15 @@ def _collect_finding_rows(lines: list[str], start_index: int) -> tuple[list[str]
             continue
         if stripped.startswith("### ") or stripped.startswith("## "):
             break
-        if re.match(r"^\s*-\s", raw_line):
-            rows.append(re.sub(r"^\s*-\s", "", raw_line).strip())
+        if re.match(r"^-\s", raw_line):
+            rows.append(re.sub(r"^-\s", "", raw_line).strip())
+        elif rows:
+            if re.match(r"^\s+-\s", raw_line):
+                sub_text = re.sub(r"^\s*-\s", "", raw_line).strip()
+                sub_line = f"• {sub_text}"
+            else:
+                sub_line = stripped
+            rows[-1] = f"{rows[-1]}\n{sub_line}"
         else:
             rows.append(stripped)
         index += 1

@@ -125,8 +125,17 @@ SCHEMA_PATH = (
 )
 
 
-def load_plan(path: str | Path) -> dict[str, Any]:
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+def load_plan(path: str | Path, *, source_docx: str | Path | None = None) -> dict[str, Any]:
+    plan_path = Path(path)
+    raw_text = plan_path.read_text(encoding="utf-8")
+    if plan_path.suffix.lower() in {".yaml", ".yml"}:
+        try:
+            import yaml  # type: ignore
+        except ImportError as exc:
+            raise ValueError("当前 Python 环境未安装 PyYAML；请改用 .json 格式的 Slim Plan") from exc
+        payload = yaml.safe_load(raw_text)
+    else:
+        payload = json.loads(raw_text)
     if not isinstance(payload, dict):
         raise ValueError("审查计划 JSON 顶层必须是对象")
     # Read the bundled contract on every load so packaging/reference regressions fail
@@ -134,6 +143,8 @@ def load_plan(path: str | Path) -> dict[str, Any]:
     if not SCHEMA_PATH.is_file():
         raise FileNotFoundError(f"审查计划 schema 不存在: {SCHEMA_PATH}")
     json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    from scripts.review.slim_plan import compile_slim_plan
+    payload = compile_slim_plan(payload, base_dir=plan_path.resolve().parent, source_docx=source_docx)
     from scripts.review.plan_contract import canonical_plan
     return canonical_plan(payload)
 
@@ -654,6 +665,9 @@ def validate_plan(plan: dict[str, Any], *, source_docx=None, existing_revisions=
         path = re.match(r'[\w.]+(?:\[\d+\])?(?:\.[\w]+)*', cause)
         diagnostics['errors'].append(diagnostic(cause, index=index, finding=finding,
             path=path.group() if path else None))
+    from scripts.review.verify_legal_citations import audit_plan_legal_citations
+    statute_audit = audit_plan_legal_citations(dict(plan, findings=findings))
+    diagnostics['errors'].extend(statute_audit['errors'])
     # Continue checking independently executable findings despite schema errors.
     # Skip malformed findings, preserving successful preceding edit order.
     from scripts.review.preflight import preflight_plan, replacement_range_warnings
@@ -680,9 +694,13 @@ def validate_plan(plan: dict[str, Any], *, source_docx=None, existing_revisions=
     return diagnostics
 
 def enrich_plan(
-    plan: dict[str, Any], *, edit_policy: str | None = None
+    plan: dict[str, Any],
+    *,
+    edit_policy: str | None = None,
+    source_docx: str | Path | None = None,
 ) -> dict[str, Any]:
-    result = deepcopy(plan)
+    from scripts.review.slim_plan import compile_slim_plan, is_slim_plan
+    result = compile_slim_plan(plan, source_docx=source_docx) if is_slim_plan(plan) else deepcopy(plan)
     meta = get_plan_meta(result)
     policy = normalize_edit_policy(
         edit_policy or meta.get("edit_policy"), default="revise-first"

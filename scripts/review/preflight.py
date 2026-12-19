@@ -107,6 +107,78 @@ def replacement_range_warnings(plan):
     return warnings
 
 
+def _capture_reviewer_checkpoint(reviewer):
+    """Capture an in-memory transactional checkpoint before applying one finding.
+
+    Avoids eager per-finding shutil.copytree + minidom re-parse + deepcopy on the
+    99% happy path while preserving exact DOM, parse_position (for line_number
+    selectors), comment IDs, and newly created comment XML parts on rollback.
+    """
+    doc = reviewer.doc
+    comment_files = (
+        doc.comments_path,
+        doc.comments_extended_path,
+        doc.comments_ids_path,
+        doc.comments_extensible_path,
+    )
+    editors_snapshot = {}
+    for key, editor in doc._editors.items():
+        editors_snapshot[key] = (
+            editor.dom.toxml(encoding='utf-8'),
+            [getattr(elem, 'parse_position', None) for elem in editor.dom.getElementsByTagName('*')],
+            editor.xml_path.read_bytes() if editor.xml_path.exists() else None,
+        )
+    disk_snapshot = {
+        path: (path.read_bytes() if path.exists() else None)
+        for path in comment_files
+    }
+    return {
+        'next_comment_id': doc.next_comment_id,
+        'existing_comments': deepcopy(doc.existing_comments),
+        'timestamp_provider': doc._timestamp_provider,
+        'editors': editors_snapshot,
+        'disk': disk_snapshot,
+    }
+
+
+def _restore_reviewer_checkpoint(reviewer, checkpoint):
+    """Roll back partial in-memory DOM and comment-file mutations after a failure."""
+    doc = reviewer.doc
+    for extra_key in list(doc._editors.keys()):
+        if extra_key not in checkpoint['editors']:
+            extra_editor = doc._editors.pop(extra_key)
+            if extra_editor.xml_path not in checkpoint['disk'] and extra_editor.xml_path.exists():
+                extra_editor.xml_path.unlink()
+
+    for path, raw_bytes in checkpoint['disk'].items():
+        if raw_bytes is None:
+            if path.exists():
+                path.unlink()
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw_bytes)
+
+    for key, (xml_bytes, positions, disk_bytes) in checkpoint['editors'].items():
+        editor = doc._editors[key]
+        if editor.dom.toxml(encoding='utf-8') != xml_bytes:
+            restored_dom = parseString(xml_bytes)
+            for elem, pos in zip(restored_dom.getElementsByTagName('*'), positions):
+                if pos is not None:
+                    elem.parse_position = pos
+            editor.dom = restored_dom
+        if disk_bytes is None:
+            if editor.xml_path.exists():
+                editor.xml_path.unlink()
+        elif not editor.xml_path.exists() or editor.xml_path.read_bytes() != disk_bytes:
+            editor.xml_path.parent.mkdir(parents=True, exist_ok=True)
+            editor.xml_path.write_bytes(disk_bytes)
+
+    doc._document = doc._editors['word/document.xml']
+    doc.next_comment_id = checkpoint['next_comment_id']
+    doc.existing_comments = checkpoint['existing_comments']
+    doc._timestamp_provider = checkpoint['timestamp_provider']
+
+
 def _clone_reviewer(reviewer, destination):
     """Isolate the backing files as well as DOM and lazy editor state.
 
@@ -200,6 +272,7 @@ def preflight_plan(plan, source_docx, *, existing_revisions='reject', author=Non
             if index in skip_indices:
                 failed_ids.append(str(finding.get('id') or index) if isinstance(finding, dict) else str(index))
                 continue
+            checkpoint = None
             try:
                 if not isinstance(finding, dict):
                     raise ValueError('finding 必须是对象')
@@ -209,14 +282,15 @@ def preflight_plan(plan, source_docx, *, existing_revisions='reject', author=Non
                     occurrence = location.get('occurrence')
                     if occurrence is not None and (type(occurrence) is not int or occurrence < 1):
                         raise ValueError('occurrence 必须为从 1 开始的整数')
-                # Commit DOM, comment IDs and caches only after success. No save.
-                trial = _clone_reviewer(reviewer, Path(temporary) / f'action-{index}')
-                result = apply_finding(trial, finding,
+                # Lazy transactional checkpoint: zero disk copytree / DOM re-parse on success.
+                checkpoint = _capture_reviewer_checkpoint(reviewer)
+                result = apply_finding(reviewer, finding,
                     edit_policy=plan.get('meta',{}).get('edit_policy','revise-first'))
                 if result.get('status') == 'failed':
                     raise ValueError(result.get('message','执行失败'))
-                reviewer = trial
             except Exception as exc:
+                if checkpoint is not None:
+                    _restore_reviewer_checkpoint(reviewer, checkpoint)
                 error = diagnostic(exc, index=index, finding=finding, code='PREFLIGHT_ACTION_FAILED')
                 if failed_ids:
                     error['prior_failed_findings'] = list(failed_ids)

@@ -628,7 +628,7 @@ def main() -> None:
         source_inspection = inspect_docx(input_docx)
 
         from scripts.review.report_contract import prepare_report_plan
-        plan = prepare_report_plan(load_plan(plan_path))
+        plan = prepare_report_plan(load_plan(plan_path, source_docx=input_docx))
         plan_meta = get_plan_meta(plan)
         summary = plan.get("summary") if isinstance(plan.get("summary"), dict) else {}
         review_context = resolve_review_context(
@@ -873,9 +873,10 @@ def main() -> None:
     execution_summary["preflight"] = preflight_diagnostics
     execution_summary["preflight_report"] = str(preflight_path)
 
-    # 待复核法条清单：本库条文经建库时核验，但是**冻结时点**的结论；
-    # 具备法律数据库的使用方可据此逐条复核现行有效性。
+    # 待复核法条清单：结合本地法条核验锁表区分「已命中锁表核验」与「待元典数据库增量复核」
+    from scripts.review.verify_legal_citations import audit_plan_legal_citations
     legal_citations = collect_legal_citations(findings)
+    statute_lock_audit = audit_plan_legal_citations({"findings": findings})
     citation_path = log_path.with_name("legal-citations.json")
     citation_path.parent.mkdir(parents=True, exist_ok=True)
     citation_path.write_text(
@@ -883,10 +884,14 @@ def main() -> None:
             {
                 "description": (
                     "本次审查意见书引用到的法条（取自各 finding 的 legal_basis）。"
-                    "本库条文于建库时经元典核验并随文标注日期；如具备法律数据库，"
-                    "建议在正式出具前逐条复核现行有效性。"
+                    "locked_verified 为已命中本地核验锁表的高频条文；"
+                    "needs_yuandian_delta_check 建议在正式出具前通过法律数据库做单点增量核验。"
                 ),
                 "count": len(legal_citations),
+                "lock_hit_count": statute_lock_audit["lock_hit_count"],
+                "delta_unverified_count": statute_lock_audit["delta_unverified_count"],
+                "locked_verified": statute_lock_audit["locked_verified"],
+                "needs_yuandian_delta_check": statute_lock_audit["needs_yuandian_delta_check"],
                 "citations": legal_citations,
             },
             ensure_ascii=False,
@@ -897,6 +902,8 @@ def main() -> None:
     )
     execution_summary["legal_citations"] = {
         "count": len(legal_citations),
+        "lock_hit_count": statute_lock_audit["lock_hit_count"],
+        "delta_unverified_count": statute_lock_audit["delta_unverified_count"],
         "path": str(citation_path),
     }
 

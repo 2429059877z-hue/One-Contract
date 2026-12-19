@@ -22,7 +22,8 @@ def selected_assets(plan):
     selection = select_assets(primary_type_id=context.get('primary_type_id',''),
         secondary_type_ids=context.get('secondary_type_ids',[]),our_role=context['our_role'],
         scene_tags=context['scene_tags'],classification_status=context.get('classification_status',''),
-        confirmed_domain_code=context.get('confirmed_domain_code',''))
+        confirmed_domain_code=context.get('confirmed_domain_code',''),
+        trait_ids=context.get('trait_ids',[]))
     domain_only = provenance.get('review_method') == 'domain_only'
     if domain_only:
         # The review method is explicit provenance, not an asset-enable switch.
@@ -68,24 +69,42 @@ def selected_modules(plan):
 
 
 def validate_module_checklist(plan):
-    modules = selected_modules(plan)
+    selection = selected_assets(plan)
+    modules = selection['modules'] if selection else []
+    traits = selection.get('traits', []) if selection else []
     checklist = plan.get('module_checklist')
-    if not modules and checklist is None:
-        return
-    if not isinstance(checklist, dict):
-        raise ValueError('module_checklist 缺失；每个选中模块须登记检查结论')
-    expected = {m['module_id'] for m in modules}
-    if set(checklist) != expected:
-        raise ValueError('module_checklist 与实际选中模块不一致；缺少 '+str(sorted(expected-set(checklist)))+'；多出 '+str(sorted(set(checklist)-expected)))
-    findings = {f.get('id') for f in get_findings(plan) if isinstance(f,dict)}
-    for mid, entry in checklist.items():
-        if not isinstance(entry,dict) or entry.get('status') not in {'checked','not_applicable'}:
-            raise ValueError(f'module_checklist.{mid}.status 必须为 checked/not_applicable')
-        if not isinstance(entry.get('reason'),str) or not entry['reason'].strip():
-            raise ValueError(f'module_checklist.{mid}.reason 必填（包括已检查但未发现问题的理由）')
-        ids = entry.get('finding_ids')
-        if not isinstance(ids,list) or any(not isinstance(x,str) or x not in findings for x in ids):
-            raise ValueError(f'module_checklist.{mid}.finding_ids 必须为存在的 finding ID 数组；无问题填 []')
+    if modules or checklist is not None:
+        if not isinstance(checklist, dict):
+            raise ValueError('module_checklist 缺失；每个选中模块须登记检查结论')
+        expected = {m['module_id'] for m in modules}
+        if set(checklist) != expected:
+            raise ValueError('module_checklist 与实际选中模块不一致；缺少 '+str(sorted(expected-set(checklist)))+'；多出 '+str(sorted(set(checklist)-expected)))
+        findings = {f.get('id') for f in get_findings(plan) if isinstance(f,dict)}
+        for mid, entry in checklist.items():
+            if not isinstance(entry,dict) or entry.get('status') not in {'checked','not_applicable'}:
+                raise ValueError(f'module_checklist.{mid}.status 必须为 checked/not_applicable')
+            if not isinstance(entry.get('reason'),str) or not entry['reason'].strip():
+                raise ValueError(f'module_checklist.{mid}.reason 必填（包括已检查但未发现问题的理由）')
+            ids = entry.get('finding_ids')
+            if not isinstance(ids,list) or any(not isinstance(x,str) or x not in findings for x in ids):
+                raise ValueError(f'module_checklist.{mid}.finding_ids 必须为存在的 finding ID 数组；无问题填 []')
+
+    t_checklist = plan.get('trait_checklist')
+    if traits or t_checklist is not None:
+        if not isinstance(t_checklist, dict):
+            raise ValueError('trait_checklist 缺失；每个挂载的正交特征包须登记检查结论')
+        expected_t = {t['trait_id'] for t in traits}
+        if set(t_checklist) != expected_t:
+            raise ValueError('trait_checklist 与实际挂载特征包不一致；缺少 '+str(sorted(expected_t-set(t_checklist)))+'；多出 '+str(sorted(set(t_checklist)-expected_t)))
+        findings = {f.get('id') for f in get_findings(plan) if isinstance(f,dict)}
+        for tid, entry in t_checklist.items():
+            if not isinstance(entry,dict) or entry.get('status') not in {'checked','not_applicable'}:
+                raise ValueError(f'trait_checklist.{tid}.status 必须为 checked/not_applicable')
+            if not isinstance(entry.get('reason'),str) or not entry['reason'].strip():
+                raise ValueError(f'trait_checklist.{tid}.reason 必填（包括已检查但未发现问题的理由）')
+            ids = entry.get('finding_ids')
+            if not isinstance(ids,list) or any(not isinstance(x,str) or x not in findings for x in ids):
+                raise ValueError(f'trait_checklist.{tid}.finding_ids 必须为存在的 finding ID 数组；无问题填 []')
 
 
 def coverage_gaps(plan):

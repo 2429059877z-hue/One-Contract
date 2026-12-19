@@ -95,6 +95,12 @@ def _safe_line(value: Any, fallback: str = "未提及/待补充") -> str:
     return text or fallback
 
 
+def _single_line(value: Any, fallback: str = "未提及/待补充") -> str:
+    raw = str(value).strip() if value is not None else ""
+    collapsed = "；".join(part.strip() for part in raw.splitlines() if part.strip())
+    return collapsed or fallback
+
+
 def _first_text(*values: Any) -> str:
     for value in values:
         if value is None:
@@ -705,13 +711,13 @@ def _resolve_high_risk_alerts(findings: list[dict[str, Any]]) -> list[dict[str, 
             continue
         alerts.append(
             {
-                "title": _safe_line(item.get("title") or item.get("risk")),
-                "clause": _safe_line(item.get("clause") or item.get("clause_position") or item.get("target_text")),
-                "risk": _safe_line(item.get("risk") or item.get("description")),
+                "title": _single_line(item.get("title") or item.get("risk")),
+                "clause": _single_line(item.get("clause") or item.get("clause_position") or item.get("target_text")),
+                "risk": _single_line(item.get("risk") or item.get("description")),
                 "suggestion": (
                     "该具体输出已定向阻断；仅保留合规核验、补正、保全和退出方向。"
                     if _directed_block_applies(item)
-                    else _safe_line(_resolve_review_direction(item))
+                    else _single_line(_resolve_review_direction(item))
                 ),
             }
         )
@@ -877,13 +883,19 @@ def _resolve_coverage_section(
         f"- 生效资产：{_safe_line(_strip_internal_codes(assets))}",
     ]
     router_initial = provenance.get("router_initial") or {}
+    router_status = str(router_initial.get("classification_status") or "").strip().lower()
     proposed_type = _first_text(provenance.get("proposed_type_id"), type_id)
     if router_initial.get("primary_type_id") and router_initial.get("primary_type_id") != proposed_type:
         confirmed = (provenance.get("human_confirmation") or {}).get("confirmed")
-        lines.append(
-            "- 分类复核：按标题的初判与按交易实质的归类不一致，已改判；人工确认："
-            + ("已确认。" if confirmed else "未确认（须确认后再用专项规则）。")
-        )
+        if router_status in {"medium", "high"}:
+            lines.append(
+                "- 分类复核：按标题的初判与按交易实质的归类不一致，已改判；人工确认："
+                + ("已确认。" if confirmed else "未确认（须确认后再用专项规则）。")
+            )
+        elif confirmed is True:
+            lines.append("- 分类复核：按标题的初判与按交易实质的归类不一致，已按交易实质改判并经人工确认。")
+        else:
+            lines.append("- 分类复核：初判置信度较低，已依合同交易实质复核归类（无需另行人工确认）。")
     if stub_topics:
         lines.append(
             "- 本类型下暂无具体检查项的议题："

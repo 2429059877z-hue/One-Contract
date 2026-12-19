@@ -14,6 +14,159 @@ GLOBAL_RULES = [
     "references/redline-comment-policy.md",
     "references/common-clause-doctrine.md",
 ]
+_CHECK_BOILERPLATE_PREFIX = "核查并记录是否存在下列风险（包括应有而未有的约定）："
+_DOMAIN_COMPACT_KEYS = (
+    "domain_doctrine_id",
+    "domain_code",
+    "name",
+    "applicability_conditions",
+    "review_objectives",
+    "judgment_coordinates",
+    "hard_boundaries",
+    "default_tendencies",
+    "common_failure_modes",
+    "override_factors",
+    "action_guidance",
+)
+_PRINCIPLE_COMPACT_KEYS = (
+    "doctrine_id",
+    "name",
+    "review_objectives",
+    "judgment_coordinates",
+    "hard_boundaries",
+    "default_tendencies",
+    "override_factors",
+    "action_guidance",
+    "p0_triggers",
+)
+
+
+def _compact_checks(module: Mapping[str, Any]) -> list[str]:
+    raw_checks = module.get("review_checks") or module.get("failure_mode") or []
+    cleaned: list[str] = []
+    for item in raw_checks:
+        text = str(item or "").strip()
+        if text.startswith(_CHECK_BOILERPLATE_PREFIX):
+            text = text[len(_CHECK_BOILERPLATE_PREFIX) :].strip()
+        if text and text not in cleaned:
+            cleaned.append(text)
+    return cleaned
+
+
+def load_active_traits() -> list[dict[str, Any]]:
+    trait_path = ASSET_ROOT / "trait_catalog.json"
+    if not trait_path.is_file():
+        return []
+    raw = load("trait_catalog.json").get("assets", [])
+    return [
+        item
+        for item in raw
+        if isinstance(item, dict)
+        and item.get("approval_status") == "active"
+        and item.get("activation_status") == "active"
+    ]
+
+
+def applicable_trait(trait: Mapping[str, Any], requested_ids: set[str], our_role: str) -> bool:
+    if trait.get("approval_status") != "active" or trait.get("activation_status") != "active":
+        return False
+    if trait.get("trait_id") not in requested_ids:
+        return False
+    roles = set(trait.get("roles", []))
+    return not roles or our_role in roles or "any" in roles
+
+
+def project_agent_compact_assets(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Project select_assets output into a deduplicated, governance-stripped LLM runtime view."""
+    domain_raw = payload.get("domain_principle")
+    domain_compact = None
+    if isinstance(domain_raw, Mapping):
+        domain_compact = {
+            k: domain_raw[k]
+            for k in _DOMAIN_COMPACT_KEYS
+            if k in domain_raw and domain_raw[k] not in (None, [], {}, "")
+        }
+
+    principles_compact = []
+    for p in payload.get("type_principles") or []:
+        if isinstance(p, Mapping):
+            principles_compact.append(
+                {
+                    k: p[k]
+                    for k in _PRINCIPLE_COMPACT_KEYS
+                    if k in p and p[k] not in (None, [], {}, "")
+                }
+            )
+
+    modules_compact = []
+    checklist_modules = []
+    stub_topics = []
+    for m in payload.get("modules") or []:
+        if not isinstance(m, Mapping):
+            continue
+        mod_id = m.get("module_id")
+        topic = m.get("clause_group") or mod_id
+        checks = _compact_checks(m)
+        is_stub = str(m.get("content_status") or "").startswith("stub_") or not checks
+        checklist_modules.append(
+            {
+                "module_id": mod_id,
+                "topic": topic,
+                "coverage_gap": is_stub,
+            }
+        )
+        if is_stub:
+            if topic and topic not in stub_topics:
+                stub_topics.append(topic)
+            continue
+        entry: dict[str, Any] = {
+            "module_id": mod_id,
+            "clause_group": topic,
+            "requiredness": m.get("requiredness", "recommended"),
+            "review_objective": m.get("review_objective", ""),
+            "checks": checks,
+        }
+        if m.get("assumptions"):
+            entry["assumptions"] = m["assumptions"]
+        if m.get("placeholders"):
+            entry["placeholders"] = m["placeholders"]
+        if m.get("variants"):
+            entry["variants"] = m["variants"]
+        modules_compact.append(entry)
+
+    traits_compact = []
+    for t in payload.get("traits") or []:
+        if isinstance(t, Mapping):
+            traits_compact.append(
+                {
+                    "trait_id": t.get("trait_id"),
+                    "name": t.get("name"),
+                    "review_objective": t.get("review_objective", ""),
+                    "hard_boundaries": t.get("hard_boundaries", []),
+                    "checks": t.get("checks", []),
+                    "variants": t.get("variants", {}),
+                }
+            )
+
+    out_compact: dict[str, Any] = {
+        "status": payload.get("status"),
+        "view": "agent-compact",
+        "primary_type_id": payload.get("primary_type_id"),
+        "primary_domain_code": payload.get("primary_domain_code"),
+        "secondary_domain_codes": payload.get("secondary_domain_codes", []),
+        "coverage_level": payload.get("coverage_level"),
+        "coverage_notice": payload.get("coverage_notice"),
+        "selection_context": payload.get("selection_context"),
+        "global_rules_applied": payload.get("global_rules_applied", GLOBAL_RULES),
+        "check_instruction": "对每个 active module 与跨大类正交 trait 逐项核查 checks 中的风险（含应有而未有之约定），并在 plan 登记全部必检清单。",
+        "domain_principle": domain_compact,
+        "type_principles": principles_compact,
+        "modules": modules_compact,
+        "traits": traits_compact,
+        "required_checklist_modules": checklist_modules,
+        "stub_topics": stub_topics,
+    }
+    return out_compact
 
 
 def load(name: str) -> dict[str, Any]:
@@ -77,11 +230,13 @@ def select_assets(
     scene_tags: list[str],
     classification_status: str,
     confirmed_domain_code: str,
+    trait_ids: Optional[list[str]] = None,
 ) -> dict[str, Any]:
     manifest = load("asset_manifest.json")
     domains = type_domain_map(load("taxonomy_v2.json"))
     type_ids = {primary_type_id, *secondary_type_ids}
     scenes = set(scene_tags)
+    requested_traits = set(trait_ids or [])
     principles = [
         asset for asset in load("principle_catalog.json")["assets"]
         if applicable(asset, type_ids, our_role, scenes)
@@ -90,6 +245,14 @@ def select_assets(
         asset for asset in load("module_catalog.json")["assets"]
         if applicable(asset, type_ids, our_role, scenes)
     ]
+    traits = (
+        [
+            t for t in load("trait_catalog.json").get("assets", [])
+            if applicable_trait(t, requested_traits, our_role)
+        ]
+        if requested_traits and (ASSET_ROOT / "trait_catalog.json").is_file()
+        else []
+    )
     primary_domain_code = domains.get(primary_type_id)
     secondary_domain_codes = sorted(
         {
@@ -149,6 +312,7 @@ def select_assets(
         "type_principles": principles,
         "principles": principles,
         "modules": modules,
+        "traits": traits,
         "module_review_requirements": [
             {"module_id": m["module_id"], "topic": m.get("clause_group", m["module_id"]),
              "review_checks": m.get("review_checks", []),
@@ -160,6 +324,7 @@ def select_assets(
             "our_role": our_role, "scene_tags": scene_tags,
             "classification_status": classification_status,
             "confirmed_domain_code": confirmed_domain_code,
+            **({"trait_ids": sorted(t["trait_id"] for t in traits)} if traits else {}),
         },
         "coverage_level": coverage_level,
         "coverage_notice": coverage_notice,
@@ -182,6 +347,7 @@ def main() -> int:
     parser.add_argument("--secondary-type-id", action="append", default=[])
     parser.add_argument("--our-role", default="unknown")
     parser.add_argument("--scene-tag", action="append", default=[])
+    parser.add_argument("--trait-id", action="append", default=[], help="Optional cross-domain active trait mixin IDs.")
     parser.add_argument(
         "--classification-status",
         choices=("high", "medium", "low"),
@@ -193,6 +359,12 @@ def main() -> int:
         default="",
         help="Explicitly confirmed EC-01..EC-10 domain; must match the primary type.",
     )
+    parser.add_argument(
+        "--view",
+        choices=("full", "agent-compact"),
+        default="full",
+        help="full=complete catalog records (default); agent-compact=deduplicated LLM runtime projection.",
+    )
     args = parser.parse_args()
     payload = select_assets(
         primary_type_id=args.primary_type_id,
@@ -201,13 +373,18 @@ def main() -> int:
         scene_tags=args.scene_tag,
         classification_status=args.classification_status,
         confirmed_domain_code=args.confirmed_domain_code,
+        trait_ids=args.trait_id,
     )
     if args.confirmed_domain_code and args.confirmed_domain_code != payload["primary_domain_code"]:
         parser.error(
             "confirmed domain does not match the canonical domain of primary type: "
             f"{args.confirmed_domain_code} != {payload['primary_domain_code']}"
         )
-    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    if args.view == "agent-compact":
+        out = project_agent_compact_assets(payload)
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+    else:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 0
 
 
